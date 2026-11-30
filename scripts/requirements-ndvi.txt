@@ -1,8 +1,10 @@
-earthengine-api
-numpy
-rasterio
-shapely
-matplotlib
-pillow
-requests
-paho-mqtt
+# Pinned to the versions the last successful daily run used, so an unreviewed upstream release cannot change
+# (or hijack) the job. Update deliberately: bump, run the tests, check one daily run, commit.
+earthengine-api==1.7.53
+numpy==2.5.5
+rasterio==1.5.2
+shapely==2.2.0
+matplotlib==3.11.2
+pillow==13.0.0
+requests==2.34.2
+paho-mqtt==2.2.0

@@ -47,6 +47,9 @@ import hmac
 import json
 import os
 import signal
+import socket
+import sys
+import threading
 import time
 import logging
 from datetime import datetime, date, timedelta, timezone
@@ -107,9 +110,14 @@ def init_valve_gpio():
         log.error(f"[Valve] GPIO init failed: {e}")
 
 physical_valve_open = False   # tracked separately from node_data — see publish_dashboard()
+physical_open_since = None    # epoch the relay was last energised (used by the independent failsafe thread)
 
 def set_physical_valve(open_: bool):
-    global physical_valve_open
+    global physical_valve_open, physical_open_since
+    if open_ and not physical_valve_open:
+        physical_open_since = time.time()
+    if not open_:
+        physical_open_since = None
     physical_valve_open = open_
     if HAS_GPIO:
         GPIO.output(VALVE_GPIO_PIN, GPIO.HIGH if open_ else GPIO.LOW)
@@ -149,6 +157,9 @@ IST = timezone(timedelta(hours=5, minutes=30))
 FARM_LAT, FARM_LNG = 21.62707, 73.5854
 DECISION_URL        = "https://raw.githubusercontent.com/Rudraksh91/SatelliteSoilMonitoring/main/data/decision.json"
 DECISION_REFRESH_S  = 1800            # pull the decision file every 30 min
+# While soil/crop values are still estimates (calibrated:false) and the owner allowed AUTO anyway, no zone gets more
+# than this many minutes per day, so a wrong guess wastes little water. 0 = no extra cap.
+UNCALIBRATED_MAX_MIN = float(os.environ.get("AGRISAT_UNCALIBRATED_MAX_MIN", "30"))
 DECISION_MAX_AGE_H  = 48              # H2: older than this -> stop model-based decisions, use the default below
 START_HOUR_IST      = int(os.environ.get("AGRISAT_START_HOUR", "8"))   # earliest hour the day's run may start
 STALE_DEFAULT_MIN   = float(os.environ.get("AGRISAT_STALE_DEFAULT_MIN", "0"))  # minutes/zone/day when the decision is stale (0 = no irrigation)
@@ -648,6 +659,12 @@ def plan_today_runs():
         mins = {int(z["id"]): z.get("run_minutes") for z in doc.get("zones", []) if z.get("decision") == "IRRIGATE"}
         order = [int(i) for i in doc.get("sequence", [])]
         mins = {i: mins[i] for i in order if i in mins}
+        if doc and not doc.get("calibrated", False) and UNCALIBRATED_MAX_MIN > 0:
+            for i, m in list(mins.items()):
+                if m and float(m) > UNCALIBRATED_MAX_MIN:
+                    log.warning(f"[Safety] Zone {i}: model asks {float(m):g} min but values are uncalibrated estimates "
+                                f"— capped at {UNCALIBRATED_MAX_MIN:g} min")
+                    mins[i] = UNCALIBRATED_MAX_MIN
     else:
         return []
     out = []
@@ -965,6 +982,47 @@ def publish_dashboard():
 # MAIN LOOP
 # ══════════════════════════════════════════════════════════════════════
 
+FAILSAFE_HARD_CUTOFF_S = MAX_IRRIGATE_SECS + 120   # the relay is never energised longer than this, whatever else happens
+
+def sd_notify(msg):
+    """Tell systemd we are alive (WatchdogSec in agrisat.service). No-op outside systemd."""
+    addr = os.environ.get("NOTIFY_SOCKET")
+    if not addr:
+        return
+    try:
+        if addr.startswith("@"):
+            addr = "\0" + addr[1:]
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as s:
+            s.connect(addr)
+            s.sendall(msg.encode())
+    except Exception:
+        pass
+
+def _failsafe_thread():
+    """Independent of the main loop: if the relay has been energised past the hard cutoff (main loop hung,
+    watchdog bug, stuck network call) drive the pin LOW directly. Systemd then restarts a hung process."""
+    while True:
+        time.sleep(5)
+        try:
+            t0 = physical_open_since
+            if physical_valve_open and t0 and time.time() - t0 > FAILSAFE_HARD_CUTOFF_S:
+                log.error(f"[Failsafe] relay energised {time.time() - t0:.0f}s > {FAILSAFE_HARD_CUTOFF_S}s — forcing CLOSED")
+                if HAS_GPIO:
+                    GPIO.output(VALVE_GPIO_PIN, GPIO.LOW)
+                valve_open_since.clear()
+                set_physical_valve(False)
+        except Exception as e:
+            log.error(f"[Failsafe] {e}")
+
+def safe_off():
+    """`brain.py --safe-off` (run by systemd after the service stops or crashes): drive the relay pin LOW."""
+    if HAS_GPIO:
+        GPIO.setmode(GPIO.BCM)
+        GPIO.setwarnings(False)
+        GPIO.setup(VALVE_GPIO_PIN, GPIO.OUT, initial=GPIO.LOW)
+        GPIO.output(VALVE_GPIO_PIN, GPIO.LOW)
+    print("valve relay driven LOW (closed)")
+
 def _shutdown(signum, frame):
     """systemd stop/restart (SIGTERM) or Ctrl-C: close every valve and release the relay pin LOW before exiting,
     otherwise an energised relay would stay latched open after the program is gone."""
@@ -991,6 +1049,8 @@ def main():
 
     init_lora()
     init_valve_gpio()
+    threading.Thread(target=_failsafe_thread, daemon=True, name="failsafe").start()
+    sd_notify("READY=1")
     init_mqtt()
     load_state()
     load_schedule()
@@ -1039,12 +1099,29 @@ def main():
             publish_dashboard()
             last_publish = now
 
+        sd_notify("WATCHDOG=1")
         time.sleep(1)
 
 if __name__ == "__main__":
+    if "--safe-off" in sys.argv:
+        safe_off()
+        sys.exit(0)
     try:
         main()
     except KeyboardInterrupt:
         log.info("[Brain] Stopped by user")
         if HAS_LORA and lora_radio:
             BOARD.teardown()
+    except Exception:
+        # crash: close the valves before dying (systemd restarts us and also runs --safe-off)
+        log.exception("[Brain] CRASH — closing all valves")
+        try:
+            stop_all_valves()
+        except Exception:
+            pass
+        if HAS_GPIO:
+            try:
+                GPIO.output(VALVE_GPIO_PIN, GPIO.LOW)
+            except Exception:
+                pass
+        raise

@@ -25,7 +25,11 @@ except Exception:
     rev = "unknown"
 version = f"installer built {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())} from commit {rev}\n"
 
-files = [("brain.py", (PI / "brain.py").read_bytes()), ("VERSION", version.encode())]
+# refuse to build an installer whose brain.py is not signed: its Pi would reject every future update
+if subprocess.run([sys.executable, str(ROOT / "scripts" / "sign_brain.py"), "--check"]).returncode != 0:
+    sys.exit("brain.py is not signed (or changed since signing). Run: python3 scripts/sign_brain.py")
+files = [("brain.py", (PI / "brain.py").read_bytes()), ("VERSION", version.encode()),
+         ("update_pubkey.pem", (PI / "update_pubkey.pem").read_bytes())]
 key = None
 if args.personal:
     key = secrets.token_hex(32)

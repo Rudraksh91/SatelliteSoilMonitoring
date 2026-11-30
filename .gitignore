@@ -52,3 +52,15 @@ SPRERI_Extension_Training.pptx
 
 # personal installer contains a secret key
 hardware/raspberry_pi/dist/
+
+# ── Private project documents: kept on the owner's machine only, never published ──
+# (copies live in ~/Desktop/AgriSat_Private_Docs)
+/report.html
+/flowchart.html
+/*Report*.docx
+/*Report*.pdf
+/*Presentation*.pptx
+/*Case_Study*.docx
+/*Flowchart*.pdf
+/*Pipeline*.pdf
+/TerraCore_AgriSat_Pipeline_Diagram*.png

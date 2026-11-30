@@ -633,7 +633,7 @@ def fetch_weather():
 @st.cache_data(ttl=900)
 def fetch_ndvi_status():
     """Load the latest NDVI harvester output and map its zones onto FIELD_NAMES
-    (Zone 1→Field A, Zone 2→Field B, Zone 3→Field C — see report.html field layer)."""
+    (Zone 1→Field A, Zone 2→Field B, Zone 3→Field C)."""
     try:
         data = json.load(open(NDVI_JSON))
         zones = data.get("zones", [])

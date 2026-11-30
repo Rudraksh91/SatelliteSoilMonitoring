@@ -73,6 +73,9 @@ sed '1,/^__PAYLOAD__$/d' "$0" | base64 -d | tar -xz -C "$TMP"
 [ -f "$TMP/brain.py" ] || die "installer payload is damaged (brain.py missing)"
 install -m 0644 "$TMP/brain.py" "$APP_DIR/brain.py"
 install -m 0644 "$TMP/VERSION"  "$APP_DIR/VERSION"
+# public key that signed updates must verify against (the private key never leaves the owner's computer)
+[ -f "$TMP/update_pubkey.pem" ] || die "installer payload is damaged (update_pubkey.pem missing)"
+install -m 0644 "$TMP/update_pubkey.pem" "$APP_DIR/update_pubkey.pem"
 
 # ---- 4. python environment ----
 say "Setting up the Python environment"
@@ -106,6 +109,8 @@ AGRISAT_START_HOUR=8
 AGRISAT_STALE_DEFAULT_MIN=0
 # 1 = refuse to run valves while soil/crop values in config/farm_config.json are still estimates.
 AGRISAT_REQUIRE_CALIBRATED=1
+# When AUTO is allowed on uncalibrated estimates, no zone gets more than this many minutes per day (0 = no extra cap).
+AGRISAT_UNCALIBRATED_MAX_MIN=30
 # Optional: GitHub token (contents:write on the repo only) so the Pi can send confirmed runs back.
 #AGRISAT_GITHUB_TOKEN=
 # 1 = download the newest gateway program from GitHub each night (with rollback). 0 = never.
@@ -134,10 +139,16 @@ ENVF="${AGRISAT_PREFIX:-}/etc/agrisat/agrisat.env"
 [ -f "$ENVF" ] && { set -a; . "$ENVF"; set +a; }
 [ "${AGRISAT_AUTO_UPDATE:-1}" = "1" ] || { echo "auto-update disabled"; exit 0; }
 URL="${AGRISAT_UPDATE_URL:-https://raw.githubusercontent.com/Rudraksh91/SatelliteSoilMonitoring/main/hardware/raspberry_pi/brain.py}"
-NEW="$(mktemp)"; trap 'rm -f "$NEW"' EXIT
-curl -fsSL --max-time 60 "$URL" -o "$NEW" || { echo "download failed — keeping current version"; exit 0; }
-"$APP/venv/bin/python" -m py_compile "$NEW" || { echo "downloaded file does not compile — keeping current version"; exit 0; }
-grep -q "TERRA-CORE" "$NEW" || { echo "downloaded file is not the gateway — keeping current version"; exit 0; }
+PUB="$APP/update_pubkey.pem"
+[ -f "$PUB" ] || { echo "no update public key installed - refusing to update"; exit 0; }
+NEW="$(mktemp)"; SIGB64="$(mktemp)"; SIGBIN="$(mktemp)"; trap 'rm -f "$NEW" "$SIGB64" "$SIGBIN"' EXIT
+curl -fsSL --max-time 60 "$URL" -o "$NEW" || { echo "download failed - keeping current version"; exit 0; }
+curl -fsSL --max-time 60 "$URL.sig" -o "$SIGB64" || { echo "signature download failed - keeping current version"; exit 0; }
+base64 -d < "$SIGB64" > "$SIGBIN" 2>/dev/null || { echo "signature is not valid base64 - keeping current version"; exit 0; }
+# Only code signed with the owner's private key is ever installed (a stolen GitHub login cannot forge this).
+openssl dgst -sha256 -verify "$PUB" -signature "$SIGBIN" "$NEW" >/dev/null 2>&1 || { echo "SIGNATURE CHECK FAILED - refusing this update, keeping current version"; exit 0; }
+"$APP/venv/bin/python" -m py_compile "$NEW" || { echo "downloaded file does not compile - keeping current version"; exit 0; }
+grep -q "TERRA-CORE" "$NEW" || { echo "downloaded file is not the gateway - keeping current version"; exit 0; }
 if cmp -s "$NEW" "$APP/brain.py"; then echo "already up to date"; exit 0; fi
 cp "$APP/brain.py" "$APP/brain.py.previous"
 install -m 0644 "$NEW" "$APP/brain.py"
@@ -199,7 +210,10 @@ WorkingDirectory=/opt/agrisat
 ExecStart=/opt/agrisat/venv/bin/python /opt/agrisat/brain.py
 Restart=always
 RestartSec=10
-# Valves must close if the program is killed: brain.py initialises the relay pin LOW (closed) on start.
+# Safety: a hung program is killed and restarted by systemd, and the relay pin is driven LOW after every stop/crash.
+WatchdogSec=120
+NotifyAccess=main
+ExecStopPost=/opt/agrisat/venv/bin/python /opt/agrisat/brain.py --safe-off
 NoNewPrivileges=true
 
 [Install]

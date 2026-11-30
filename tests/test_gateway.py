@@ -167,3 +167,41 @@ except SystemExit:
     raised = True
 check("SIGTERM handler closes every valve, clears the queue and exits", raised and "CMD:ALL:STOP" in sent and not b.valve_open_since)
 print(f"{n} checks passed (incl. shutdown)")
+
+# ── uncalibrated estimates: AUTO may run, but only briefly ──
+b.REQUIRE_CALIBRATED = False
+fresh(doc(calibrated=False, zones=[{"id": 1, "decision": "IRRIGATE", "run_minutes": 120.0},
+                                   {"id": 2, "decision": "IRRIGATE", "run_minutes": 20.0}], seq=[1, 2]))
+plan = dict(b.plan_today_runs())
+check("uncalibrated + AUTO allowed: 120 min is capped to the safe 30 min, 20 min stays", plan.get(1) == 1800.0 and plan.get(2) == 1200.0)
+fresh(doc(calibrated=True, zones=[{"id": 1, "decision": "IRRIGATE", "run_minutes": 120.0}], seq=[1]))
+check("calibrated values are not capped", dict(b.plan_today_runs()).get(1) == 7200.0)
+b.REQUIRE_CALIBRATED = True
+
+# ── independent failsafe: a relay left energised past the hard cutoff is forced closed ──
+b.valve_open_since.clear(); b.set_physical_valve(True)
+b.physical_open_since = time.time() - b.FAILSAFE_HARD_CUTOFF_S - 5
+class _Stop(Exception): pass
+calls = {"n": 0}
+def _sleep(_):
+    calls["n"] += 1
+    if calls["n"] > 1: raise _Stop()
+real_sleep, b.time.sleep = b.time.sleep, _sleep
+try:
+    b._failsafe_thread()
+except _Stop:
+    pass
+finally:
+    b.time.sleep = real_sleep
+check("failsafe thread forces a stuck-open relay closed even if the main loop is hung", b.physical_valve_open is False)
+b.set_physical_valve(True); b.physical_open_since = time.time() - 60
+calls["n"] = 0; b.time.sleep = _sleep
+try:
+    b._failsafe_thread()
+except _Stop:
+    pass
+finally:
+    b.time.sleep = real_sleep
+check("failsafe leaves a normal run alone", b.physical_valve_open is True)
+b.set_physical_valve(False)
+print(f"{n} checks passed (incl. failsafe)")
