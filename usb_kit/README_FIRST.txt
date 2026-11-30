@@ -4,6 +4,9 @@ TERRA-CORE AgriSat  -  pendrive kit
 Plug the pendrive in, open it,{FOLDER_STEP} and double-click (or run) the START_HERE file for your computer.
 Your browser opens the TERRA-CORE welcome page. Two big buttons: RUN THE DEMO  or  INSTALL ON A RASPBERRY PI.
 
+EASIEST (any computer, demo only): double-click  OPEN_TERRA-CORE.html . It opens the welcome page and the demo in your browser,
+with no extra program needed. (Install needs the START_HERE launcher below, on a Raspberry Pi.)
+
   Windows              : double-click  START_HERE_Windows.bat
   Mac                  : double-click  START_HERE_Mac.command   (or:  bash START_HERE_Mac.command)
   Raspberry Pi / Linux : open a terminal and type

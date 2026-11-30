@@ -23,6 +23,7 @@ index = (ROOT / "index.html").read_text()
 for old in ("https://raw.githubusercontent.com/Rudraksh91/SatelliteSoilMonitoring/main/data/decision.json", "c._ageH<=48&&", "if(d._ageH>48){",
             "if ('serviceWorker' in navigator) {\n  window.addEventListener('load', () => {\n    navigator.serviceWorker.register('sw.js')"):
     check(f"demo patch target still exists: {old[:45]}...", old in index)
+check("index.html has a <head> for the file:// data shim, and the kit has the no-launcher entry page", "<head>" in index and (ROOT / "usb_kit/OPEN_TERRA-CORE.html").read_text().count("demo/welcome.html") >= 2)
 check("the pages load fonts from Google (the builder replaces them with local files)", "fonts.googleapis.com" in index)
 check("the Pi installer in the repo is current, signed and has no personal key", B.check_installer().name == "install_agrisat_pi.sh")
 check("the kit never ships a PERSONAL installer", "PERSONAL" not in " ".join(p.name for p in (ROOT / "usb_kit").rglob("*")))

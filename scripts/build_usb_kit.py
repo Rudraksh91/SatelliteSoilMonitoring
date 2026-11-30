@@ -7,7 +7,7 @@
 Contents: launchers for Raspberry Pi / Windows / Mac (a window with "Install" or "Run the demo"), the one-file Pi installer,
 and an offline copy of the app (every library and font downloaded and checked against the hashes the pages already pin).
 Needs internet once, at build time. Never includes the PERSONAL installer (it holds a secret command key)."""
-import argparse, base64, hashlib, io, re, shutil, subprocess, sys, tarfile, urllib.request
+import argparse, base64, hashlib, io, json, re, shutil, subprocess, sys, tarfile, urllib.request
 from datetime import datetime
 from pathlib import Path
 
@@ -99,6 +99,13 @@ def make_demo(demo):
             sys.exit(f"demo patch target not found in index.html: {old[:60]}")
         h = h.replace(old, new)
     htmls["index.html"] = h
+    # opened as a plain file (double-click, no launcher): browsers refuse fetch() of local files, so serve the two saved
+    # data files from inside the page instead. Only active when the address starts with file:
+    shim = ("<script>(function(){if(location.protocol!=='file:')return;var D={"
+            + ",".join(f"{json.dumps(k)}:{json.dumps((demo / k).read_text()).replace('</', '<\\/')}" for k in ("data/decision.json", "ndvi_status.json"))
+            + "};var f=window.fetch;window.fetch=function(u){var k=String(u).split('?')[0];if(D[k]!==undefined)"
+              "return Promise.resolve(new Response(D[k],{status:200,headers:{'Content-Type':'application/json'}}));return f.apply(this,arguments);};})();</script>")
+    htmls["index.html"] = htmls["index.html"].replace("<head>", "<head>" + shim, 1)
     badge = (f'<div style="position:fixed;right:8px;bottom:8px;z-index:99999;background:#1b2a22;color:#cfe;font:12px sans-serif;'
              f'padding:4px 10px;border:1px solid #3a5;border-radius:6px;opacity:.9">DEMO COPY · data snapshot {snap}</div>')
     # a demo has no ESP32 to connect to: take the "skip - offline / API mode" path by itself when that screen appears
