@@ -133,7 +133,7 @@ def open_ui(url, kiosk):
             profile = Path(os.environ.get("TMPDIR", "/tmp")) / "terra-core-kiosk"
             try:
                 subprocess.Popen([exe, "--kiosk", "--no-first-run", "--noerrdialogs", "--disable-infobars",
-                                  f"--user-data-dir={profile}", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+                                  "--autoplay-policy=no-user-gesture-required", f"--user-data-dir={profile}", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
                 return
             except OSError:
                 pass

@@ -2,7 +2,7 @@ TERRA-CORE AgriSat  -  pendrive kit
 ===================================
 
 Plug the pendrive in, open it,{FOLDER_STEP} and double-click the START_TERRA-CORE file for your computer.
-The TERRA-CORE animation opens FULL SCREEN with no browser bars, then offers two big buttons: RUN THE DEMO  or  INSTALL ON A RASPBERRY PI.
+The TERRA-CORE animation opens FULL SCREEN with no browser bars, then offers three big buttons: RUN THE DEMO, WATCH HOW IT WORKS (the animated video) or INSTALL ON A RASPBERRY PI.
 Close it with Alt+F4 (Windows) or Cmd+Q (Mac).
 
 If the start file does not work (any computer, demo only): double-click  OPEN_TERRA-CORE.html . It opens the welcome page and the demo in your browser,
@@ -16,7 +16,10 @@ with no extra program needed. (Install needs the START_HERE launcher below, on a
                           the file manager's double-click may not work for the same reason)
   Mac / Pi: close the black Terminal window too, or click Exit on the page, to stop the launcher.
 
-WHAT THE TWO CHOICES DO
+WHAT THE CHOICES DO
+  Watch how it works : a 90-second animated video that explains the whole app (satellites, the daily decision, the Raspberry Pi,
+                       the farmer app, honesty about estimates). Captions in English, Hindi and Gujarati; voice in English and Hindi.
+                       Space = pause, arrows = previous / next scene.
   Run the demo : opens the TERRA-CORE AgriSat dashboard in your browser, from the pendrive. It works without internet
                  (a saved snapshot of the data, dated in the corner of the screen). With internet, live weather and
                  maps appear too. Nothing is installed or changed on the computer.

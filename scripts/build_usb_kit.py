@@ -125,6 +125,46 @@ def make_demo(demo):
     return snap
 
 
+
+VOICES = {"en": "Tara", "hi": "Lekha"}            # macOS voices (Indian English, Hindi); there is no Gujarati voice, Gujarati has captions only
+SPOKEN = [("TERRA-CORE", "Terra Core"), ("AgriSat", "Agri Sat"), ("CAET, NAU, Dediapada", "C A E T, N A U, Dediapada"), ("Wi-Fi", "Wi Fi")]
+
+
+def explainer_texts(html):
+    """The captions in explainer.html (one list per language), read straight from the page so voice and captions never differ."""
+    block = html.split("const T = {", 1)[1].split("};\nconst BASE", 1)[0]
+    out = {}
+    for lang in ("en", "hi", "gu"):
+        m = re.search(r"\b" + lang + r": \[(.*?)\]\s*[,}]", block + "}", re.S)
+        out[lang] = re.findall(r'"((?:[^"\\]|\\.)*)"', m.group(1))
+    return out
+
+
+def make_narration(demo):
+    """Spoken version of every caption (English + Hindi) with the macOS `say` voice; writes demo/audio/*.m4a and durations.json.
+    Skipped (captions only) when not on a Mac."""
+    if sys.platform != "darwin" or not shutil.which("say") or not shutil.which("afconvert"):
+        print("  narration skipped (needs macOS say + afconvert); the explainer will have captions only")
+        return
+    texts = explainer_texts((demo / "explainer.html").read_text())
+    audio = demo / "audio"; shutil.rmtree(audio, ignore_errors=True); audio.mkdir()
+    durations = {}
+    for lang, voice in VOICES.items():
+        durations[lang] = []
+        for i, text in enumerate(texts[lang], 1):
+            spoken = text
+            for a, b2 in SPOKEN:
+                spoken = spoken.replace(a, b2)
+            aiff, m4a = audio / f"{lang}_{i:02d}.aiff", audio / f"{lang}_{i:02d}.m4a"
+            subprocess.run(["say", "-v", voice, "-o", str(aiff), spoken], check=True, capture_output=True)
+            subprocess.run(["afconvert", "-f", "m4af", "-d", "aac", "-b", "48000", str(aiff), str(m4a)], check=True, capture_output=True)
+            info = subprocess.run(["afinfo", str(m4a)], capture_output=True, text=True).stdout
+            sec = float(re.search(r"estimated duration: ([0-9.]+)", info).group(1))
+            durations[lang].append(round(sec, 2)); aiff.unlink()
+    (audio / "durations.json").write_text(json.dumps(durations))
+    print(f"  narration: {sum(len(v) for v in durations.values())} clips, {sum(p.stat().st_size for p in audio.glob('*.m4a')) // 1024} KB")
+
+
 def check_installer():
     """The Pi installer must contain the CURRENT, signed brain.py (and not a personal key)."""
     inst = ROOT / "hardware" / "raspberry_pi" / "install_agrisat_pi.sh"
@@ -150,12 +190,13 @@ def main():
     print("offline demo:"); snap = make_demo(out / "demo")
     shutil.rmtree(out / "launcher", ignore_errors=True); (out / "installer").mkdir(exist_ok=True)
     for f in KIT.iterdir():
-        if f.name == "welcome.html":
-            shutil.copy2(f, out / "demo" / "welcome.html")       # the welcome page lives inside demo/ next to vendor/ and icons/
+        if f.name in ("welcome.html", "explainer.html"):
+            shutil.copy2(f, out / "demo" / f.name)       # the welcome page lives inside demo/ next to vendor/ and icons/
         elif f.is_dir():
             shutil.copytree(f, out / f.name)
         else:
             shutil.copy2(f, out / f.name)
+    make_narration(out / "demo")
     shutil.copy2(inst, out / "installer" / "install_agrisat_pi.sh")
     top = out.parent == Path("/Volumes") or out.parent.name == "media"       # kit at the top level of the pendrive?
     readme = (out / "README_FIRST.txt").read_text()

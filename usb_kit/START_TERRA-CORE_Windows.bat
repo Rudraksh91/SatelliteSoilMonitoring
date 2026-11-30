@@ -13,7 +13,7 @@ set "EDGE="
 if exist "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" set "EDGE=%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"
 if exist "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe" set "EDGE=%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"
 if defined EDGE (
-  start "" "%EDGE%" --kiosk "%URL%" --edge-kiosk-type=fullscreen --user-data-dir="%PROFILE%" --no-first-run --disable-features=msEdgeSyncPromo
+  start "" "%EDGE%" --kiosk "%URL%" --edge-kiosk-type=fullscreen --autoplay-policy=no-user-gesture-required --user-data-dir="%PROFILE%" --no-first-run --disable-features=msEdgeSyncPromo
   exit /b 0
 )
 
@@ -22,7 +22,7 @@ if exist "%ProgramFiles%\Google\Chrome\Application\chrome.exe" set "CHROME=%Prog
 if exist "%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe" set "CHROME=%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe"
 if exist "%LocalAppData%\Google\Chrome\Application\chrome.exe" set "CHROME=%LocalAppData%\Google\Chrome\Application\chrome.exe"
 if defined CHROME (
-  start "" "%CHROME%" --kiosk "%URL%" --user-data-dir="%PROFILE%" --no-first-run
+  start "" "%CHROME%" --kiosk "%URL%" --autoplay-policy=no-user-gesture-required --user-data-dir="%PROFILE%" --no-first-run
   exit /b 0
 )
 

@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TERRA-CORE AgriSat · How it works</title>
+<link rel="icon" href="icons/favicon-32.png">
+<link rel="stylesheet" href="vendor/fonts.css">
+<style>
+  :root { --bg:#05100c; --ink:#e6f2ea; --dim:#8fa89a; --g:#5de39a; --b:#9fd6ff; --a:#ffd479; --w:#3aa0ff; --r:#ff7a7a; --brown:#8a6a3b; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--ink); font-family:Inter,system-ui,sans-serif; overflow:hidden; }
+  #stage { position:fixed; inset:0 0 150px 0; display:flex; align-items:center; justify-content:center; }
+  svg#art { width:100%; height:100%; max-width:calc((100vh - 150px) * 16 / 9); }
+  #caption { position:fixed; left:0; right:0; bottom:58px; height:92px; display:flex; align-items:center; justify-content:center; padding:0 6vw; text-align:center;
+             font-size:clamp(16px,2.1vw,28px); line-height:1.4; text-shadow:0 2px 12px #000; }
+  #caption span { max-width:1100px; animation:capin .7s both; }
+  @keyframes capin { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
+  #bar { position:fixed; left:0; right:0; bottom:0; height:48px; display:flex; align-items:center; gap:10px; padding:0 14px; background:rgba(0,0,0,.45); }
+  #bar button { font:inherit; font-size:13px; padding:6px 11px; border-radius:8px; border:1px solid rgba(93,227,154,.3); background:rgba(0,0,0,.4); color:var(--ink); cursor:pointer; }
+  #bar button.on { background:var(--g); color:#04140a; border-color:var(--g); font-weight:600; }
+  #dots { flex:1; display:flex; gap:6px; align-items:center; }
+  #dots i { flex:1; height:5px; border-radius:3px; background:rgba(255,255,255,.14); overflow:hidden; cursor:pointer; position:relative; }
+  #dots i b { position:absolute; inset:0; background:var(--g); transform-origin:left; transform:scaleX(0); }
+  #play { position:fixed; inset:0; z-index:9; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px; background:radial-gradient(ellipse at 50% 40%, #0c2a1c, #030806); }
+  #play h1 { margin:0; font-family:'JetBrains Mono',monospace; color:var(--g); font-size:clamp(30px,6vw,64px); letter-spacing:.07em; text-shadow:0 0 28px rgba(93,227,154,.55); }
+  #play p { margin:0; color:var(--dim); letter-spacing:.2em; font-size:13px; text-transform:uppercase; }
+  #go { font:inherit; font-size:20px; padding:16px 34px; border-radius:40px; border:0; background:var(--g); color:#04140a; font-weight:700; cursor:pointer; box-shadow:0 0 34px rgba(93,227,154,.45); }
+  #go:focus-visible { outline:3px solid #fff; }
+  .hidden { display:none !important; }
+
+  /* animation vocabulary: every element starts hidden and plays once when its scene is built (--d = delay).
+     translate / scale / rotate are separate CSS properties, so they never clash with an element's own transform="" attribute. */
+  .fade   { opacity:0; animation:fade .9s var(--d,0s) forwards; }
+  .rise   { opacity:0; animation:rise .9s var(--d,0s) forwards; }
+  .pop    { opacity:0; transform-box:fill-box; transform-origin:center; animation:pop .6s var(--d,0s) cubic-bezier(.2,1.6,.4,1) forwards; }
+  .draw   { stroke-dasharray:1000; stroke-dashoffset:1000; animation:draw 2.2s var(--d,0s) ease forwards; }
+  .flow   { stroke-dasharray:10 12; animation:flow 1s linear infinite; }
+  .float  { animation:float 3s ease-in-out infinite; }
+  .spin   { transform-box:fill-box; transform-origin:center; animation:spin 9s linear infinite; }
+  .pulse  { transform-box:fill-box; transform-origin:center; animation:pulse 1.6s ease-in-out infinite; }
+  .rain   { animation:rain 1s linear infinite; }
+  .flow.fade, .flow.rise { animation:fade .9s var(--d,0s) forwards, flow 1s linear infinite; }
+  .pop.float { animation:pop .6s var(--d,0s) cubic-bezier(.2,1.6,.4,1) forwards, float 3s ease-in-out infinite; }
+  @keyframes fade { to { opacity:1; } }
+  @keyframes rise { from { opacity:0; translate:0 24px; } to { opacity:1; translate:0 0; } }
+  @keyframes pop { from { opacity:0; scale:.3; } to { opacity:1; scale:1; } }
+  @keyframes draw { to { stroke-dashoffset:0; } }
+  @keyframes flow { to { stroke-dashoffset:-22; } }
+  @keyframes float { 50% { translate:0 -10px; } }
+  @keyframes spin { to { rotate:360deg; } }
+  @keyframes pulse { 50% { scale:1.18; opacity:.7; } }
+  @keyframes rain { from { translate:0 -30px; opacity:0; } 20% { opacity:1; } to { translate:0 60px; opacity:0; } }
+  .win   { opacity:0; animation:win 2.2s var(--d,0s) forwards, flow .8s linear infinite; }
+  .valve { animation:valve 2.2s var(--d,0s) forwards; }
+  @keyframes win { 0% { opacity:0; } 8%,92% { opacity:1; } 100% { opacity:0; } }
+  @keyframes valve { 0%,100% { stroke:#ff7a7a; } 8%,92% { stroke:#5de39a; } }
+  @keyframes level { from { transform:scaleY(.82); } 45% { transform:scaleY(.28); } to { transform:scaleY(.55); } }
+  .lab { fill:var(--ink); font:600 22px Inter,sans-serif; }
+  .lab.sm { font-size:17px; fill:var(--dim); font-weight:500; }
+  .mono { font-family:'JetBrains Mono',monospace; }
+</style>
+</head>
+<body>
+<div id="play">
+  <p>TERRA-CORE AgriSat</p><h1>HOW IT WORKS</h1><p id="len">about 90 seconds · captions + voice</p>
+  <button id="go">▶ Play</button>
+</div>
+<div id="stage"><svg id="art" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Animated explanation of the TERRA-CORE AgriSat app"></svg></div>
+<div id="caption"><span id="cap"></span></div>
+<div id="bar">
+  <button id="pp" title="Pause / play (space)">❚❚</button><button id="rs" title="Restart">⟲</button>
+  <div id="dots"></div>
+  <button data-l="en" class="on">EN</button><button data-l="hi">हि</button><button data-l="gu">ગુ</button>
+  <button id="snd" class="on" title="Voice on / off">🔊</button><button id="fs">⛶</button><button id="x">✕</button>
+</div>
+<audio id="aud" preload="auto"></audio>
+
+<script>
+/* ═════════ texts (captions = narration). Hindi and Gujarati should be checked by a native speaker. ═════════ */
+const T = {
+ en: [
+  "Farmers decide when to irrigate mostly by guessing. Too little water hurts the crop; too much wastes water and energy.",
+  "TERRA-CORE watches every field from space. One satellite sees how green the crop is. A radar satellite sees through clouds.",
+  "Free weather data gives rain and evaporation. A global soil map gives the soil type. No sensors are needed in the ground.",
+  "Every day it keeps a water account for the root zone: rain and irrigation put water in; the crop and the sun take it out.",
+  "It runs that account 200 times with small differences, so every advice says how sure it is. Radar then checks the model and corrects it.",
+  "Every morning a cloud job runs by itself and publishes today's decision. No computer to switch on, and no person needed.",
+  "A Raspberry Pi at the field receives the signed plan, opens one valve at a time, checks that water really flows, and shuts everything on any fault.",
+  "Farmers draw their own field on a phone, choose the crop, and get advice in English, Hindi or Gujarati: how much water, and how sure.",
+  "Everything starts in manual mode. Values are estimates until you measure them. Measure the flow, take a soil sample, log your irrigation, and confidence is earned.",
+  "TERRA-CORE AgriSat. Satellite guided smart irrigation, built at CAET, NAU, Dediapada."],
+ hi: [
+  "किसान ज़्यादातर अंदाज़े से तय करते हैं कि सिंचाई कब करनी है। कम पानी से फसल को नुकसान होता है, और ज़्यादा पानी से पानी और बिजली बर्बाद होती है।",
+  "टेरा-कोर अंतरिक्ष से हर खेत पर नज़र रखता है। एक उपग्रह बताता है कि फसल कितनी हरी है, और एक रडार उपग्रह बादलों के पार भी देखता है।",
+  "मुफ़्त मौसम डेटा से बारिश और वाष्पीकरण पता चलते हैं, और दुनिया का मिट्टी का नक्शा मिट्टी का प्रकार बताता है। ज़मीन में किसी सेंसर की ज़रूरत नहीं।",
+  "हर दिन यह जड़ क्षेत्र का पानी का हिसाब रखता है: बारिश और सिंचाई से पानी आता है, फसल और धूप उसे ले जाती है।",
+  "यह हिसाब दो सौ बार थोड़े-थोड़े फ़र्क़ से चलाया जाता है, ताकि हर सलाह बताए कि वह कितनी पक्की है। फिर रडार मॉडल को जाँचकर सुधारता है।",
+  "हर सुबह क्लाउड पर एक काम अपने आप चलता है और आज का फ़ैसला तैयार करता है। न कोई कंप्यूटर चालू करना, न किसी इंसान की ज़रूरत।",
+  "खेत पर लगा रास्पबेरी पाई हस्ताक्षरित योजना लेता है, एक बार में एक वाल्व खोलता है, जाँचता है कि पानी सच में बह रहा है, और किसी भी गड़बड़ी पर सब बंद कर देता है।",
+  "किसान अपने फ़ोन पर अपना खेत बनाते हैं, फसल चुनते हैं, और अंग्रेज़ी, हिन्दी या गुजराती में सलाह पाते हैं: कितना पानी, और कितनी पक्की बात।",
+  "सब कुछ मैनुअल मोड में शुरू होता है। जब तक आप नापते नहीं, मान अनुमान हैं। बहाव नापें, मिट्टी का नमूना लें, सिंचाई दर्ज करें, और भरोसा कमाया जाता है।",
+  "टेरा-कोर एग्रीसैट। उपग्रह की मदद से स्मार्ट सिंचाई, सीएईटी, एनएयू, देडियापाड़ा में बना।"],
+ gu: [
+  "ખેડૂતો સિંચાઈ ક્યારે કરવી તે મોટે ભાગે અંદાજથી નક્કી કરે છે. ઓછું પાણી પાકને નુકસાન કરે છે, અને વધુ પાણી પાણી અને વીજળી વેડફે છે.",
+  "ટેરા-કોર અવકાશમાંથી દરેક ખેતર પર નજર રાખે છે. એક ઉપગ્રહ બતાવે છે કે પાક કેટલો લીલો છે, અને રડાર ઉપગ્રહ વાદળોની આરપાર પણ જુએ છે.",
+  "મફત હવામાન ડેટા વરસાદ અને બાષ્પીભવન આપે છે, અને વિશ્વનો માટીનો નકશો માટીનો પ્રકાર આપે છે. જમીનમાં કોઈ સેન્સરની જરૂર નથી.",
+  "દરરોજ તે મૂળ વિસ્તારનો પાણીનો હિસાબ રાખે છે: વરસાદ અને સિંચાઈથી પાણી આવે છે, પાક અને તડકો તેને લઈ જાય છે.",
+  "આ હિસાબ તે બસો વાર થોડા થોડા ફેરફાર સાથે ચલાવે છે, જેથી દરેક સલાહ કહે કે તે કેટલી પાક્કી છે. પછી રડાર મોડેલને ચકાસીને સુધારે છે.",
+  "દરરોજ સવારે ક્લાઉડ પર એક કામ જાતે ચાલે છે અને આજનો નિર્ણય તૈયાર કરે છે. કોઈ કમ્પ્યુટર ચાલુ કરવાનું નહીં, કોઈ માણસની જરૂર નહીં.",
+  "ખેતરે મૂકેલું રાસ્પબેરી પાઈ સહી કરેલી યોજના લે છે, એક સમયે એક વાલ્વ ખોલે છે, તપાસે છે કે પાણી ખરેખર વહે છે, અને કોઈ પણ ખામીમાં બધું બંધ કરી દે છે.",
+  "ખેડૂતો પોતાના ફોન પર પોતાનું ખેતર દોરે છે, પાક પસંદ કરે છે, અને અંગ્રેજી, હિન્દી કે ગુજરાતીમાં સલાહ મેળવે છે: કેટલું પાણી, અને કેટલી પાક્કી વાત.",
+  "બધું મેન્યુઅલ મોડમાં શરૂ થાય છે. તમે માપો નહીં ત્યાં સુધી મૂલ્યો અંદાજ છે. વહેણ માપો, માટીનો નમૂનો લો, સિંચાઈ નોંધો, અને ભરોસો કમાવાય છે.",
+  "ટેરા-કોર એગ્રીસેટ. ઉપગ્રહની મદદથી સ્માર્ટ સિંચાઈ, સીએઈટી, એનએયુ, દેડિયાપાડામાં બનાવેલું."]
+};
+const BASE = [9, 9, 9, 9, 10, 8, 10, 10, 10, 6];            // seconds per scene if no narration length is known (longer narration stretches a scene)
+let rnd = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(11);
+const E = (tag, attrs, kids) => `<${tag} ${Object.entries(attrs || {}).map(([k, v]) => `${k}="${v}"`).join(' ')}>${kids || ''}</${tag}>`;
+const d = s => `data-d="${s}"`;                            // turned into the --d CSS variable after the scene is inserted
+
+/* ═════════ scenes: each returns SVG markup (1280 x 720) ═════════ */
+const SCENES = [
+ /* 1 · the problem: guesswork */
+ () => `
+  <g class="spin"><circle cx="150" cy="130" r="46" fill="#ffd479"/>${[...Array(12)].map((_, i) => `<rect x="146" y="50" width="8" height="26" rx="4" fill="#ffd479" transform="rotate(${i * 30} 150 130)"/>`).join('')}</g>
+  <g class="fade" ${d(.2)}><rect x="90" y="360" width="480" height="270" rx="14" fill="#6b4d2a"/>
+    ${[...Array(9)].map((_, i) => `<path d="M${110 + i * 52} 640 l${i % 2 ? 10 : -10} -60 l${i % 3 ? -8 : 12} -50" stroke="#3b2a15" stroke-width="3" fill="none"/>`).join('')}
+    ${[...Array(7)].map((_, i) => `<path d="M${130 + i * 62} 420 q6 -26 -4 -44" stroke="#b79a52" stroke-width="5" fill="none" stroke-linecap="round"/>`).join('')}</g>
+  <text class="lab rise" ${d(.8)} x="330" y="676" text-anchor="middle" style="fill:#d9b680">Too dry · crop stressed</text>
+  <g class="fade" ${d(.4)}><rect x="710" y="360" width="480" height="270" rx="14" fill="#0b2c40"/>
+    <rect x="710" y="520" width="480" height="110" fill="#1a6fb0" opacity=".75"><animate attributeName="y" values="520;420;520" dur="4s" repeatCount="indefinite"/><animate attributeName="height" values="110;210;110" dur="4s" repeatCount="indefinite"/></rect>
+    ${[...Array(7)].map((_, i) => `<path d="M${740 + i * 62} 470 q-6 -50 6 -86" stroke="#2f9d62" stroke-width="6" fill="none" stroke-linecap="round"/>`).join('')}</g>
+  <text class="lab rise" ${d(1)} x="950" y="676" text-anchor="middle" style="fill:#8cc8ff">Too wet · water and energy wasted</text>
+  <g class="pop float" ${d(1.4)}><circle cx="640" cy="300" r="74" fill="#16241d" stroke="#ffd479" stroke-width="4"/><text x="640" y="334" text-anchor="middle" font-size="96" font-weight="800" fill="#ffd479" class="mono">?</text></g>
+  <text class="lab fade" ${d(2)} x="640" y="410" text-anchor="middle" style="font-size:18px">When to water?</text>`,
+
+ /* 2 · satellites */
+ () => `
+  <defs><radialGradient id="eg" cx="50%" cy="20%"><stop offset="0" stop-color="#1f5d3e"/><stop offset="1" stop-color="#06120d"/></radialGradient></defs>
+  <circle cx="640" cy="1180" r="640" fill="url(#eg)" stroke="#5de39a" stroke-opacity=".5" stroke-width="3"/>
+  <g class="fade" ${d(.3)}>${[...Array(8)].map((_, r) => [...Array(14)].map((_, c) => { const v = .35 + .65 * Math.abs(Math.sin((r * 14 + c) * 1.3)); const col = v > .8 ? '#37b86d' : v > .6 ? '#8bd13b' : v > .45 ? '#e3d34a' : '#e08a3b'; return `<rect x="${456 + c * 26 + r * 3}" y="${512 + r * 14}" width="24" height="12" fill="${col}" opacity="0" style="animation:fade .4s ${(1.8 + (r * 14 + c) * .02).toFixed(2)}s forwards"/>`; }).join('')).join('')}</g>
+  <g class="float" style="animation-duration:4s"><g class="fade" ${d(.6)} transform="translate(250 190)"><rect x="-18" y="-14" width="36" height="28" rx="4" fill="#cfe6ff"/><rect x="-70" y="-9" width="46" height="18" fill="#3d7fd6"/><rect x="24" y="-9" width="46" height="18" fill="#3d7fd6"/><circle cx="0" cy="20" r="6" fill="#5de39a"/></g></g>
+  <path class="flow fade" ${d(1.2)} d="M268 215 L560 505" stroke="#5de39a" stroke-width="4" fill="none"/>
+  <text class="lab rise" ${d(1)} x="60" y="120">Sentinel-2 · optical</text><text class="lab sm rise" ${d(1.2)} x="60" y="148">sees how green the crop is (NDVI)</text>
+  <g class="float" style="animation-duration:5s"><g class="fade" ${d(.9)} transform="translate(1030 190)"><rect x="-18" y="-14" width="36" height="28" rx="4" fill="#e6e0cf"/><rect x="-70" y="-9" width="46" height="18" fill="#9aa5b8"/><rect x="24" y="-9" width="46" height="18" fill="#9aa5b8"/><circle cx="0" cy="20" r="6" fill="#9fd6ff"/></g></g>
+  ${[0, 1, 2, 3].map(i => `<path class="fade" style="animation:fade .5s ${(1.6 + i * .5).toFixed(1)}s forwards, flow 1s linear infinite" d="M${1000 - i * 55} ${230 + i * 62} Q ${820 - i * 30} ${330 + i * 40} ${700 - i * 10} ${500}" stroke="#9fd6ff" stroke-width="3" fill="none" stroke-dasharray="6 10"/>`).join('')}
+  <g class="fade" ${d(1.4)}><g transform="translate(820 360)"><ellipse cx="0" cy="0" rx="90" ry="34" fill="#cfd8e3" opacity=".85" class="float"/><ellipse cx="-44" cy="-12" rx="50" ry="26" fill="#e4ebf2" opacity=".9"/><ellipse cx="46" cy="-8" rx="52" ry="28" fill="#e4ebf2" opacity=".9"/></g></g>
+  <text class="lab rise" ${d(1.4)} x="760" y="120">Sentinel-1 · radar</text><text class="lab sm rise" ${d(1.6)} x="760" y="148">sees through clouds, day and night</text>`,
+
+ /* 3 · weather + soil */
+ () => `
+  <g class="rise" ${d(.2)} transform="translate(250 260)"><ellipse cx="0" cy="0" rx="110" ry="50" fill="#9aa8bb"/><ellipse cx="-60" cy="-26" rx="62" ry="42" fill="#b6c2d2"/><ellipse cx="56" cy="-24" rx="66" ry="46" fill="#b6c2d2"/>
+    ${[...Array(9)].map((_, i) => `<line class="rain" x1="${-80 + i * 20}" y1="50" x2="${-86 + i * 20}" y2="74" stroke="#3aa0ff" stroke-width="5" stroke-linecap="round" style="animation-delay:${(i * .13).toFixed(2)}s"/>`).join('')}</g>
+  <text class="lab rise" ${d(.8)} x="250" y="480" text-anchor="middle">Rain</text><text class="lab sm rise" ${d(1)} x="250" y="510" text-anchor="middle">from free weather data</text>
+  <g class="rise" ${d(.6)} transform="translate(640 250)"><g class="spin"><circle r="46" fill="#ffd479"/>${[...Array(12)].map((_, i) => `<rect x="-4" y="-84" width="8" height="26" rx="4" fill="#ffd479" transform="rotate(${i * 30})"/>`).join('')}</g>
+    ${[-40, 0, 40].map((x, i) => `<path class="float" style="animation-delay:${i * .4}s" d="M${x} 130 q-14 -22 0 -44 q14 -22 0 -44" stroke="#9fd6ff" stroke-width="4" fill="none" stroke-linecap="round" transform="translate(0 40)"/>`).join('')}</g>
+  <text class="lab rise" ${d(1.2)} x="640" y="480" text-anchor="middle">Evaporation</text><text class="lab sm rise" ${d(1.4)} x="640" y="510" text-anchor="middle">how much the crop and sun use</text>
+  <g class="rise" ${d(1)} transform="translate(1030 170)">${['#5a4630', '#6b5237', '#7d6140', '#8f6f48'].map((c, i) => `<rect x="-120" y="${i * 64}" width="240" height="64" fill="${c}" ${i == 0 ? 'rx="10"' : ''}/>`).join('')}
+    ${[...Array(18)].map(() => `<circle cx="${(rnd() * 220 - 110).toFixed(0)}" cy="${(rnd() * 250 + 6).toFixed(0)}" r="${(rnd() * 3 + 1.5).toFixed(1)}" fill="#3d2f1e" opacity=".7"/>`).join('')}</g>
+  <text class="lab rise" ${d(1.6)} x="1030" y="480" text-anchor="middle">Soil</text><text class="lab sm rise" ${d(1.8)} x="1030" y="510" text-anchor="middle">from a global soil map</text>
+  <g class="pop" ${d(2.6)}><rect x="360" y="580" width="560" height="64" rx="32" fill="#10241a" stroke="#5de39a"/><text x="640" y="621" text-anchor="middle" class="lab" style="fill:#5de39a">No sensors in the ground</text></g>`,
+
+ /* 4 · the water account */
+ () => `
+  <g class="fade" ${d(.1)}><rect x="470" y="140" width="340" height="440" rx="22" fill="#0e1c15" stroke="#5de39a" stroke-width="3"/>
+    <g style="transform-origin:640px 580px;animation:level 8s ease-in-out infinite alternate"><rect x="474" y="144" width="332" height="432" rx="18" fill="#2c8fe0" opacity=".78"/></g>
+    <line x1="470" y1="150" x2="810" y2="150" stroke="#5de39a" stroke-width="3"/><line x1="470" y1="360" x2="810" y2="360" stroke="#ffd479" stroke-width="3" stroke-dasharray="10 8"/><line x1="470" y1="570" x2="810" y2="570" stroke="#ff7a7a" stroke-width="3"/></g>
+  <text class="lab sm fade" ${d(.8)} x="830" y="156">Full (field capacity)</text><text class="lab sm fade" ${d(1)} x="830" y="366" style="fill:#ffd479">Comfortable limit: water now</text><text class="lab sm fade" ${d(1.2)} x="830" y="576" style="fill:#ff7a7a">Wilting point</text>
+  <g class="rise" ${d(.8)}><path d="M170 120 q40 -10 60 20 q40 -10 50 30 q-4 24 -50 24 h-70 q-40 -10 -20 -44 q6 -22 30 -30z" fill="#b6c2d2"/>
+    ${[0, 1, 2].map(i => `<line class="rain" x1="${190 + i * 30}" y1="210" x2="${186 + i * 30}" y2="232" stroke="#3aa0ff" stroke-width="5" stroke-linecap="round" style="animation-delay:${i * .2}s"/>`).join('')}</g>
+  <path class="flow fade" ${d(1.2)} d="M270 260 C 340 300 380 300 470 290" stroke="#3aa0ff" stroke-width="6" fill="none"/>
+  <text class="lab rise" ${d(1.4)} x="250" y="400" text-anchor="middle" style="fill:#8cc8ff">+ rain</text><text class="lab rise" ${d(1.6)} x="250" y="436" text-anchor="middle" style="fill:#8cc8ff">+ irrigation</text>
+  <g class="rise" ${d(1.4)}><path d="M1050 560 v-120 M1050 500 q-60 -20 -70 -80 M1050 480 q60 -10 70 -70" stroke="#37b86d" stroke-width="8" fill="none" stroke-linecap="round"/></g>
+  <path class="flow fade" ${d(1.8)} d="M810 400 C 900 420 960 440 1010 470" stroke="#37b86d" stroke-width="6" fill="none"/>
+  <text class="lab rise" ${d(2)} x="1060" y="620" text-anchor="middle" style="fill:#5de39a">− crop use</text>
+  <g class="rise" ${d(1.8)} transform="translate(1130 150)"><circle r="34" fill="#ffd479" class="pulse"/></g><path class="flow fade" ${d(2.2)} d="M850 420 C 940 340 1050 250 1110 190" stroke="#ffd479" stroke-width="5" fill="none"/>
+  <text class="lab rise" ${d(2.4)} x="1130" y="214" text-anchor="middle" style="fill:#ffd479">− sun</text>`,
+
+ /* 5 · 200 runs + radar */
+ () => { const curves = []; for (let k = 0; k < 44; k++) { const slope = 70 + rnd() * 150, start = 30 + rnd() * 50, bend = (rnd() - .5) * 60; let p = `M150 ${520 - start}`; for (let x = 1; x <= 20; x++) p += ` L${150 + x * 48} ${(520 - start - slope * (x / 20) - bend * Math.sin(x / 20 * 3.14)).toFixed(0)}`; curves.push({ p, good: slope > 120 && slope < 170 }); }
+   return `
+  <g class="fade" ${d(.1)}><rect x="130" y="110" width="990" height="440" rx="16" fill="#0a1812" stroke="#1d3a2a"/><line x1="150" y1="300" x2="1110" y2="300" stroke="#ffd479" stroke-dasharray="10 8" stroke-width="2"/><text x="1112" y="294" text-anchor="end" class="lab sm" style="fill:#ffd479">water now</text></g>
+  ${curves.map((c, i) => `<path d="${c.p}" fill="none" stroke="${c.good ? '#5de39a' : '#5de39a'}" stroke-width="2" class="draw" style="--d:${(.3 + i * .03).toFixed(2)}s;opacity:${c.good ? .85 : .35};${c.good ? '' : 'animation:draw 2.2s ' + (.3 + i * .03).toFixed(2) + 's ease forwards, fadeout 1.4s 6.2s forwards;'}"/>`).join('')}
+  <text class="lab rise" ${d(.8)} x="160" y="96">200 slightly different runs of the same water account</text>
+  ${[0, 1, 2, 3, 4, 5, 6].map(i => `<g class="pop" ${d((4 + i * .3).toFixed(1))}><circle cx="${230 + i * 140}" cy="590" r="10" fill="#9fd6ff"/><circle cx="${230 + i * 140}" cy="590" r="20" fill="none" stroke="#9fd6ff" class="pulse"/></g>`).join('')}
+  <text class="lab sm rise" ${d(4)} x="230" y="640" style="fill:#9fd6ff">radar passes (Sentinel-1) check which runs are right</text>
+  <g class="pop" ${d(1.2)}><rect x="170" y="130" width="230" height="46" rx="23" fill="#2a1a10" stroke="#ff7a7a"/><text x="285" y="161" text-anchor="middle" class="lab" style="fill:#ff9a9a;font-size:19px">Wide spread · LOW</text></g>
+  <g class="pop" ${d(7.2)}><rect x="880" y="130" width="230" height="46" rx="23" fill="#10261a" stroke="#5de39a"/><text x="995" y="161" text-anchor="middle" class="lab" style="fill:#5de39a;font-size:19px">Narrow · HIGH</text></g>
+  <style>@keyframes fadeout { to { opacity:.04; } }</style>`; },
+
+ /* 6 · the daily cloud job */
+ () => `
+  <g class="rise" ${d(.2)} transform="translate(220 300)"><circle r="110" fill="#0e1c15" stroke="#5de39a" stroke-width="4"/>${[...Array(12)].map((_, i) => `<line x1="0" y1="-98" x2="0" y2="${i % 3 ? -90 : -80}" stroke="#5de39a" stroke-width="3" transform="rotate(${i * 30})"/>`).join('')}
+    <g class="spin" style="animation-duration:6s"><circle r="62" fill="none"/><line x1="0" y1="0" x2="0" y2="-62" stroke="#e6f2ea" stroke-width="7" stroke-linecap="round"/></g><line x1="0" y1="0" x2="34" y2="0" stroke="#5de39a" stroke-width="9" stroke-linecap="round" transform="rotate(-60)"/><circle r="9" fill="#e6f2ea"/></g>
+  <text class="lab rise" ${d(.8)} x="220" y="470" text-anchor="middle" class="mono">07:00 IST</text><text class="lab sm rise" ${d(1)} x="220" y="500" text-anchor="middle">every single morning</text>
+  <g class="rise" ${d(.8)} transform="translate(640 290)"><ellipse cx="0" cy="20" rx="140" ry="62" fill="#9aa8bb"/><ellipse cx="-70" cy="-24" rx="78" ry="54" fill="#b6c2d2"/><ellipse cx="66" cy="-18" rx="86" ry="58" fill="#b6c2d2"/>
+    <g class="spin" style="animation-duration:5s"><circle r="34" fill="none" stroke="#0e1c15" stroke-width="12" stroke-dasharray="14 8"/></g><circle r="14" fill="#0e1c15"/></g>
+  <text class="lab rise" ${d(1.4)} x="640" y="470" text-anchor="middle">Cloud job · no computer to switch on</text>
+  <path class="flow fade" ${d(1.2)} d="M340 300 H 500" stroke="#5de39a" stroke-width="5" fill="none"/><path class="flow fade" ${d(1.8)} d="M790 300 H 980" stroke="#5de39a" stroke-width="5" fill="none"/>
+  <g class="rise" ${d(2)} transform="translate(1000 190)"><rect width="190" height="240" rx="14" fill="#10261a" stroke="#5de39a" stroke-width="3"/>
+    ${[0, 1, 2, 3, 4].map(i => `<rect x="20" y="${30 + i * 32}" width="${i == 0 ? 100 : 150}" height="12" rx="6" fill="${i == 0 ? '#5de39a' : '#2e5a44'}"/>`).join('')}<text x="95" y="226" text-anchor="middle" class="mono" style="fill:#9fd6ff;font-size:15px">decision.json</text></g>
+  <text class="lab sm rise" ${d(2.6)} x="1095" y="476" text-anchor="middle">today's plan: how much, how sure</text>
+  <g class="pop" ${d(3)}><rect x="410" y="560" width="460" height="60" rx="30" fill="#10241a" stroke="#5de39a"/><text x="640" y="598" text-anchor="middle" class="lab" style="fill:#5de39a">no person needed</text></g>`,
+
+ /* 7 · the Raspberry Pi */
+ () => `
+  <g class="rise" ${d(.2)} transform="translate(140 250)"><rect width="250" height="170" rx="14" fill="#1b6a3a" stroke="#5de39a" stroke-width="3"/><rect x="90" y="50" width="70" height="70" rx="6" fill="#222"/><rect x="190" y="20" width="44" height="30" fill="#aaa"/><rect x="190" y="60" width="44" height="30" fill="#aaa"/><circle cx="30" cy="140" r="7" fill="#ff7a7a" class="pulse"/><circle cx="52" cy="140" r="7" fill="#5de39a" class="pulse"/></g>
+  <text class="lab rise" ${d(.6)} x="265" y="470" text-anchor="middle">Raspberry Pi</text><text class="lab sm rise" ${d(.8)} x="265" y="498" text-anchor="middle">at the field</text>
+  <g class="pop" ${d(1.2)} transform="translate(265 190)"><rect x="-80" y="-34" width="160" height="44" rx="22" fill="#10261a" stroke="#ffd479"/><text x="0" y="-5" text-anchor="middle" class="lab sm" style="fill:#ffd479">🔒 signed plan</text></g>
+  ${[0, 1, 2].map(i => `<g><path d="M390 ${290 + i * 52} H 640" stroke="#27402f" stroke-width="12" fill="none"/>
+     <path class="win" d="M390 ${290 + i * 52} H 640" stroke="#3aa0ff" stroke-width="6" fill="none" stroke-dasharray="14 10" style="--d:${(2.2 + i * 2.4).toFixed(1)}s"/>
+     <circle class="valve" cx="520" cy="${290 + i * 52}" r="16" fill="#1c2e24" stroke="#ff7a7a" stroke-width="4" style="--d:${(2.2 + i * 2.4).toFixed(1)}s"/></g>`).join('')}
+  ${[0, 1, 2].map(i => `<g class="rise" ${d((1.4 + i * .2).toFixed(1))}><rect x="650" y="${262 + i * 52}" width="190" height="46" rx="8" fill="#12301e" stroke="#2f9d62"/><text x="745" y="${292 + i * 52}" text-anchor="middle" class="lab sm" style="fill:#8fe0b0">Zone ${i + 1}</text></g>`).join('')}
+  <text class="lab sm rise" ${d(2)} x="520" y="458" text-anchor="middle">one valve at a time</text>
+  <g class="pop" ${d(3.4)} transform="translate(980 260)"><path d="M0 -70 L70 -40 V30 Q70 80 0 104 Q-70 80 -70 30 V-40Z" fill="#10261a" stroke="#5de39a" stroke-width="4"/><path d="M-26 8 l20 22 l38 -48" stroke="#5de39a" stroke-width="10" fill="none" stroke-linecap="round" class="draw"/></g>
+  <text class="lab rise" ${d(3.8)} x="980" y="410" text-anchor="middle">Checks water really flows</text><text class="lab sm rise" ${d(4.2)} x="980" y="440" text-anchor="middle">closes everything on any fault</text>`,
+
+ /* 8 · the farmer app on a phone */
+ () => `
+  <g class="rise" ${d(.1)} transform="translate(420 40)"><rect width="440" height="640" rx="44" fill="#0b1510" stroke="#5de39a" stroke-width="4"/><rect x="18" y="30" width="404" height="580" rx="26" fill="#07110c"/>
+    <rect x="30" y="44" width="380" height="250" rx="16" fill="#12261b"/>
+    <polygon class="draw" points="110,230 135,110 290,92 345,190 250,256" fill="rgba(93,227,154,.0)" stroke="#ffd479" stroke-width="5" stroke-linejoin="round" style="--d:.8s"/>
+    ${[...Array(5)].map((_, r) => [...Array(7)].map((_, c) => { const v = Math.abs(Math.sin(r * 7 + c * 1.7)); const col = v > .7 ? '#37b86d' : v > .45 ? '#9bd13b' : '#e3b44a'; return `<rect x="${140 + c * 28}" y="${112 + r * 26}" width="26" height="24" fill="${col}" opacity="0" style="animation:fade .4s ${(3 + (r * 7 + c) * .04).toFixed(2)}s forwards"/>`; }).join('')).join('')}
+    <g class="rise" ${d(4.6)}><rect x="30" y="312" width="380" height="270" rx="16" fill="#10261a" stroke="#2f9d62"/><text x="50" y="350" class="lab" style="font-size:20px">My field · 0.4 ha</text><text x="50" y="394" class="lab mono" style="fill:#5de39a;font-size:26px">Irrigate today</text>
+      <text x="50" y="428" class="lab sm">about 34 mm · 136,000 litres</text><rect x="50" y="450" width="340" height="14" rx="7" fill="#1d3a2a"/><rect x="50" y="450" width="238" height="14" rx="7" fill="#ffd479"/><text x="50" y="494" class="lab sm" style="fill:#ffd479">How sure: 70%  ·  Low confidence</text>
+      <text x="50" y="540" class="lab sm">Radar check · NDVI map · WhatsApp share</text></g></g>
+  <text class="lab fade" ${d(.6)} x="160" y="200" text-anchor="middle">Draw your field</text><text class="lab sm fade" ${d(.9)} x="160" y="230" text-anchor="middle">on the satellite map</text>
+  <text class="lab fade" ${d(3)} x="160" y="420" text-anchor="middle">See the crop</text><text class="lab sm fade" ${d(3.3)} x="160" y="450" text-anchor="middle">from space (NDVI)</text>
+  ${['English', 'हिन्दी', 'ગુજરાતી'].map((t, i) => `<g class="pop" ${d((4.8 + i * .4).toFixed(1))}><rect x="940" y="${230 + i * 76}" width="220" height="56" rx="28" fill="#10261a" stroke="#5de39a"/><text x="1050" y="${266 + i * 76}" text-anchor="middle" class="lab">${t}</text></g>`).join('')}
+  <text class="lab sm fade" ${d(5.6)} x="1050" y="480" text-anchor="middle">advice in your language</text>`,
+
+ /* 9 · honesty + earned confidence */
+ () => `
+  <text class="lab rise" ${d(.1)} x="640" y="110" text-anchor="middle" style="font-size:30px">Estimates today. Earned confidence tomorrow.</text>
+  ${['Measure each valve\'s flow', 'Take one soil sample', 'Log your irrigation', 'Confirm the crop'].map((t, i) => `<g class="rise" ${d((.8 + i * .9).toFixed(1))}><rect x="120" y="${190 + i * 100}" width="560" height="72" rx="14" fill="#0f2217" stroke="#2f9d62"/><text x="240" y="${236 + i * 100}" class="lab">${t}</text>
+      <circle cx="170" cy="${226 + i * 100}" r="22" fill="none" stroke="#5de39a" stroke-width="3"/><path class="draw" style="--d:${(1.6 + i * .9).toFixed(1)}s" d="M158 ${226 + i * 100} l9 10 l17 -22" stroke="#5de39a" stroke-width="6" fill="none" stroke-linecap="round" stroke-dasharray="60" stroke-dashoffset="60"/></g>`).join('')}
+  <g class="fade" ${d(.6)} transform="translate(960 400)"><path d="M-190 0 A190 190 0 0 1 190 0" fill="none" stroke="#1d3a2a" stroke-width="30" stroke-linecap="round"/>
+    <path d="M-190 0 A190 190 0 0 1 -66 -178" fill="none" stroke="#ff7a7a" stroke-width="30" stroke-linecap="round"/><path d="M-66 -178 A190 190 0 0 1 66 -178" fill="none" stroke="#ffd479" stroke-width="30"/><path d="M66 -178 A190 190 0 0 1 190 0" fill="none" stroke="#5de39a" stroke-width="30" stroke-linecap="round"/>
+    <g style="transform-origin:0 0;animation:needle 5s 1.2s cubic-bezier(.3,1.3,.5,1) forwards;transform:rotate(-70deg)"><line x1="0" y1="0" x2="0" y2="-150" stroke="#e6f2ea" stroke-width="8" stroke-linecap="round"/><circle r="14" fill="#e6f2ea"/></g></g>
+  <text class="lab sm fade" ${d(1)} x="960" y="450" text-anchor="middle">LOW → MEDIUM → HIGH</text><text class="lab sm fade" ${d(6)} x="960" y="480" text-anchor="middle" style="fill:#5de39a">confidence grows with real measurements</text>
+  <text class="lab sm rise" ${d(4.8)} x="400" y="640" text-anchor="middle" style="fill:#ffd479">Starts in manual mode · valve closed until you say so</text>
+  <style>@keyframes needle { to { transform:rotate(62deg); } }</style>`,
+
+ /* 10 · title */
+ () => `
+  <g class="pop" ${d(.2)}><image href="icons/icon-192.png" x="540" y="120" width="200" height="200" style="filter:drop-shadow(0 0 40px rgba(93,227,154,.5))"/></g>
+  <text class="mono fade" ${d(.8)} x="640" y="420" text-anchor="middle" style="font-size:96px;font-weight:800;fill:#5de39a;letter-spacing:.06em;filter:drop-shadow(0 0 26px rgba(93,227,154,.55))">TERRA-CORE</text>
+  <text class="fade" ${d(1.4)} x="640" y="472" text-anchor="middle" style="font-size:26px;fill:#9fd6ff;letter-spacing:.7em;padding-left:.7em">AGRISAT</text>
+  <text class="lab sm fade" ${d(2)} x="640" y="540" text-anchor="middle" style="font-size:22px">Satellite guided smart irrigation</text>
+  <text class="lab sm fade" ${d(2.6)} x="640" y="580" text-anchor="middle">CAET · NAU · Dediapada</text>`
+];
+
+/* ═════════ player ═════════ */
+(function () {
+  const $ = id => document.getElementById(id), art = $('art'), aud = $('aud');
+  const q = new URLSearchParams(location.search);
+  let lang = q.get('lang') || 'en', idx = 0, paused = false, voice = true, started = false, elapsed = 0, lastTick = 0, dur = 0, durs = {}, raf = 0;
+  try { fetch('audio/durations.json').then(r => r.ok ? r.json() : {}).then(j => { durs = j || {}; }).catch(() => {}); } catch (e) {}
+  const dots = $('dots'); SCENES.forEach((_, i) => { const e = document.createElement('i'); e.innerHTML = '<b></b>'; e.onclick = () => go(i); dots.appendChild(e); });
+  const sceneLen = i => Math.max(BASE[i], ((durs[lang] || [])[i] || 0) + 1.0);
+  function setLang(l) { lang = l; document.querySelectorAll('[data-l]').forEach(b => b.classList.toggle('on', b.dataset.l === l)); document.documentElement.lang = l; if (started) go(idx); }
+  function audioFor(i) { return `audio/${lang}_${String(i + 1).padStart(2, '0')}.m4a`; }
+  function go(i) {
+    idx = Math.max(0, Math.min(SCENES.length - 1, i)); elapsed = 0; dur = sceneLen(idx);
+    rnd = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(11 + idx);
+    art.innerHTML = SCENES[idx]();
+    art.querySelectorAll('[data-d]').forEach(e => e.style.setProperty('--d', e.getAttribute('data-d') + 's'));
+    const c = $('cap'); c.style.animation = 'none'; void c.offsetWidth; c.style.animation = ''; c.textContent = T[lang][idx];   // restart the fade-in for each caption
+    [...dots.children].forEach((e, k) => e.firstChild.style.transform = 'scaleX(' + (k < idx ? 1 : 0) + ')');
+    aud.pause();
+    if (voice && lang !== 'gu') { aud.src = audioFor(idx); aud.currentTime = 0; if (!paused) aud.play().catch(() => {}); } else aud.removeAttribute('src');
+    const at = parseFloat(q.get('at'));                      // debug / screenshots: ?scene=N&at=SECONDS freezes the scene at that moment
+    if (!isNaN(at)) { paused = true; $('cap').style.animation = 'none'; document.querySelectorAll('#art *').forEach(() => {}); art.getAnimations({ subtree: true }).forEach(a => { try { a.pause(); a.currentTime = at * 1000; } catch (e) {} }); }
+    applyPause();
+  }
+  function applyPause() { art.classList.toggle('paused', paused); art.getAnimations({ subtree: true }).forEach(a => { if (parseFloat(q.get('at')) >= 0) return; paused ? a.pause() : a.play(); }); $('pp').textContent = paused ? '▶' : '❚❚'; if (paused) aud.pause(); else if (aud.src) aud.play().catch(() => {}); }
+  function tick(now) {
+    raf = requestAnimationFrame(tick);
+    if (!started) return;
+    const dt = Math.min(.1, (now - lastTick) / 1000); lastTick = now;
+    if (paused) return;
+    elapsed += dt;
+    const bar = dots.children[idx] && dots.children[idx].firstChild; if (bar) bar.style.transform = 'scaleX(' + Math.min(1, elapsed / dur) + ')';
+    if (elapsed >= dur) { if (idx < SCENES.length - 1) go(idx + 1); else { paused = true; applyPause(); $('pp').textContent = '⟲'; } }
+  }
+  function start() { $('play').classList.add('hidden'); started = true; lastTick = performance.now(); go(parseInt(q.get('scene') || '0', 10) || 0); }
+  $('go').onclick = start;
+  $('pp').onclick = () => { if (idx === SCENES.length - 1 && elapsed >= dur) { go(0); paused = false; applyPause(); } else { paused = !paused; applyPause(); } };
+  $('rs').onclick = () => { paused = false; go(0); };
+  document.querySelectorAll('[data-l]').forEach(b => b.onclick = () => setLang(b.dataset.l));
+  $('snd').onclick = () => { voice = !voice; $('snd').classList.toggle('on', voice); $('snd').textContent = voice ? '🔊' : '🔇'; if (!voice) aud.pause(); else go(idx); };
+  $('fs').onclick = () => { const e = document.documentElement; (e.requestFullscreen || e.webkitRequestFullscreen || function () {}).call(e); };
+  $('x').onclick = () => { if (history.length > 1) history.back(); else { window.close(); setTimeout(() => { location.href = 'welcome.html'; }, 300); } };
+  addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault(); if (!started) start(); else $('pp').click(); } else if (e.key === 'ArrowRight') go(idx + 1); else if (e.key === 'ArrowLeft') go(idx - 1); else if (e.key === 'Escape') $('x').click(); });
+  aud.addEventListener('ended', () => {});
+  if (q.has('scene') && q.has('at')) start();               // screenshot mode
+  document.querySelectorAll('[data-l]').forEach(b => b.classList.toggle('on', b.dataset.l === lang));
+  raf = requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>

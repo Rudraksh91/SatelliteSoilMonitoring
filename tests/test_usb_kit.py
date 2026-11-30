@@ -94,4 +94,14 @@ check("kiosk start: --kiosk, its own profile folder and the welcome page address
 check("the welcome page is built for full screen (animation canvas, Exit and Full screen buttons)", all(s in (ROOT / "usb_kit/welcome.html").read_text() for s in ('id="c"', 'id="exit"', 'id="fs"', "requestFullscreen")))
 os.environ.pop("AGRISAT_BROWSER", None); shutil.rmtree(ktmp, ignore_errors=True)
 check("only the two start files are meant to be visible on the drive", B.VISIBLE == {"START_TERRA-CORE_Windows.bat", "START_TERRA-CORE_Mac.command"})
+
+# ── the animated explainer ──
+ex = (ROOT / "usb_kit/explainer.html").read_text()
+texts = B.explainer_texts(ex)
+scene_count = ex.split("const SCENES = [", 1)[1].split("/* ═════════ player", 1)[0].count("\n () =>")
+check("explainer: ten scenes, and captions exist for each in English, Hindi and Gujarati", scene_count == 10 and all(len(texts[l]) == 10 and all(len(s) > 20 for s in texts[l]) for l in ("en", "hi", "gu")))
+check("explainer: Hindi and Gujarati captions really are in their scripts", all(any("\u0900" <= c <= "\u097f" for c in s) for s in texts["hi"]) and all(any("\u0a80" <= c <= "\u0aff" for c in s) for s in texts["gu"]))
+check("explainer: honest about estimates and manual mode (no fake claims)", "estimates" in texts["en"][8] and "manual mode" in texts["en"][8] and "sees through clouds" in texts["en"][1])
+check("explainer: has play, pause, restart, language, voice and exit controls and keyboard shortcuts", all(s in ex for s in ('id="pp"', 'id="rs"', 'data-l="hi"', 'id="snd"', 'id="x"', "ArrowRight", "Space")))
+check("welcome page links to the explainer, and the builder narrates it with English and Hindi voices", 'href="explainer.html"' in (ROOT / "usb_kit/welcome.html").read_text() and set(B.VOICES) == {"en", "hi"})
 print(f"\n{n} checks passed (usb kit)")
