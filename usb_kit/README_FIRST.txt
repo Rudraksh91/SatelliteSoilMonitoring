@@ -1,13 +1,13 @@
 TERRA-CORE AgriSat  -  pendrive kit
 ===================================
 
-Plug the pendrive in, open it, open the folder  TERRA-CORE_AgriSat , and double-click (or run) the START_HERE file for your computer.
+Plug the pendrive in, open it,{FOLDER_STEP} and double-click (or run) the START_HERE file for your computer.
 Your browser opens the TERRA-CORE welcome page. Two big buttons: RUN THE DEMO  or  INSTALL ON A RASPBERRY PI.
 
   Windows              : double-click  START_HERE_Windows.bat
   Mac                  : double-click  START_HERE_Mac.command   (or:  bash START_HERE_Mac.command)
   Raspberry Pi / Linux : open a terminal and type
-                           bash /media/$USER/<pendrive name>/TERRA-CORE_AgriSat/START_HERE_RaspberryPi_or_Linux.sh
+                           bash /media/$USER/{PATH}START_HERE_RaspberryPi_or_Linux.sh
                          (pendrives are mounted without the "run" permission, so the word "bash" is needed;
                           the file manager's double-click may not work for the same reason)
   Close the black window (or click "Quit" on the page) to stop it.
@@ -33,4 +33,4 @@ HONEST LIMITS
   * The demo is a snapshot. The installed system's accuracy depends on the soil, flow and zone values you measure.
 
 CHECK THE FILES
-  SHA256SUMS lists a fingerprint of every file. On a Pi:  cd <pendrive>/TERRA-CORE_AgriSat && sha256sum -c SHA256SUMS
+  SHA256SUMS lists a fingerprint of every file. On a Pi:  cd {PATH_CD} && sha256sum -c SHA256SUMS

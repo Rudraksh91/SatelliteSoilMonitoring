@@ -149,11 +149,17 @@ def main():
         else:
             shutil.copy2(f, out / f.name)
     shutil.copy2(inst, out / "installer" / "install_agrisat_pi.sh")
+    top = out.parent == Path("/Volumes") or out.parent.name == "media"       # kit at the top level of the pendrive?
+    readme = (out / "README_FIRST.txt").read_text()
+    readme = (readme.replace("{FOLDER_STEP}", "" if top else f" open the folder  {out.name} ,")
+                    .replace("{PATH_CD}", f"<pendrive name>" + ("" if top else f"/{out.name}"))
+                    .replace("{PATH}", "<pendrive name>/" + ("" if top else f"{out.name}/")))
+    (out / "README_FIRST.txt").write_text(readme)
     for f in ("START_HERE_RaspberryPi_or_Linux.sh", "START_HERE_Mac.command"):
         (out / f).chmod(0o755)
     sums = []
     for p in sorted(out.rglob("*")):
-        if p.is_file() and p.name != "SHA256SUMS" and not p.name.startswith("."):
+        if p.is_file() and p.name != "SHA256SUMS" and not any(part.startswith(".") for part in p.relative_to(out).parts):
             sums.append(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(out).as_posix()}")
     (out / "SHA256SUMS").write_text("\n".join(sums) + "\n")
     if sys.platform == "darwin":                     # FAT drives collect "._name" shadow files; remove them (best effort)
