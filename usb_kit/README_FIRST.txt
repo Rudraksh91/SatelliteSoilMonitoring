@@ -31,6 +31,7 @@ AFTER INSTALLING ON THE PI
 HONEST LIMITS
   * The welcome page cannot appear by itself the moment you plug the drive in. Windows and macOS block that on purpose, and
     drives that fake a CD to get around it need special hardware. One double-click is the closest it can get.
+    (autorun.inf only gives the drive its TERRA-CORE name and logo in Windows Explorer; Windows ignores any command in it.)
   * The Windows launcher and the Raspberry Pi install button were written but not tested on a real Windows PC / Raspberry Pi.
     If the Windows launcher fails, open  demo\welcome.html  directly (demo only), or run it on a Mac / Raspberry Pi.
   * The demo is a snapshot. The installed system's accuracy depends on the soil, flow and zone values you measure.
