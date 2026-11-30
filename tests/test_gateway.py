@@ -81,9 +81,9 @@ check("daily cap leaves 5 min -> zone 1 skipped, zone 2 still runs", sent == ["C
 
 # ── confirmed runs (H3): only verified flow counts ──
 fresh(doc(zones=[{"id": 1, "decision": "IRRIGATE", "run_minutes": 20.0}], seq=[1])); b.decide_irrigation()
-b.physical_valve_open = False; b._last_track = time.time() - 10; b.track_confirmed_runs()
+b.relay_state[1] = False; b.physical_valve_open = False; b._last_track = time.time() - 10; b.track_confirmed_runs()   # relay NOT energised
 check("relay not confirmed -> 0 s counted", b.confirmed_secs.get(1, 0) == 0)
-b.physical_valve_open = True
+b.relay_state[1] = True; b.physical_valve_open = True
 for _ in range(130): b._last_track = time.time() - 10; b.track_confirmed_runs()
 b.valve_open_since[1] -= 1300; b.enforce_valve_limits()
 check("closing records the verified minutes", len(b._confirmed_runs) == 1 and abs(b._confirmed_runs[0]["minutes"] - 21.7) < 0.2)

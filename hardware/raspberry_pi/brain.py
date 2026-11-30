@@ -64,6 +64,12 @@ except ImportError:
     print("[WARN] paho-mqtt not installed — cloud dashboard disabled")
 
 try:
+    import serial as pyserial          # the USB link to the ESP32 LoRa modem
+    HAS_SERIAL = True
+except ImportError:
+    HAS_SERIAL = False
+
+try:
     import Adafruit_DHT
     HAS_DHT = True
 except ImportError:
@@ -90,13 +96,87 @@ except ImportError:
 # before it, which is exactly what happened when this pin was claimed here
 # at import time (confirmed via /sys/kernel/debug/gpio: GPIO23 lost its
 # claim the moment init_lora() ran, while LoRa's own pins stayed claimed).
-VALVE_GPIO_PIN = 23
+def _env_pins(name, default):
+    """"23,24,25" -> [23, 24, 25]; empty -> []"""
+    out = []
+    for x in os.environ.get(name, default).replace(" ", "").split(","):
+        if x.isdigit():
+            out.append(int(x))
+    return out
+
+def _env_pin(name):
+    v = os.environ.get(name, "").strip()
+    return int(v) if v.isdigit() else None
+
+# ── Field hardware (design for a Raspberry Pi; see hardware/raspberry_pi/HARDWARE.md) ──────────────────
+# One relay channel per zone, zone 1, 2, 3 in the order of ZONES below. BCM numbering. Defaults avoid the pins used by SPI/I2C/UART.
+# Pins 9-27 are pulled DOWN by the Pi while it boots, so an ACTIVE-HIGH relay board (pin LOW = relay off = valve closed) stays off
+# during boot, crash and reboot. Active-low boards need external pull-ups (see HARDWARE.md).
+VALVE_PINS        = _env_pins("AGRISAT_VALVE_PINS", "23,24,25")
+RELAY_ACTIVE_HIGH = os.environ.get("AGRISAT_RELAY_ACTIVE_HIGH", "1").strip() != "0"
+VALVE_GPIO_PIN    = VALVE_PINS[0] if VALVE_PINS else 23     # legacy name (the single bring-up relay was GPIO23)
+FLOW_PIN          = _env_pin("AGRISAT_FLOW_PIN")            # optional water-flow sensor (YF-S201 style, pulses); None = no sensor
+FLOW_PULSES_PER_L = float(os.environ.get("AGRISAT_FLOW_PULSES_PER_L", "450"))   # calibrate with a bucket test
+FLOW_MIN_LPM      = float(os.environ.get("AGRISAT_FLOW_MIN_LPM", "1.0"))        # below this the valve is NOT counted as flowing
+FLOW_GRACE_S      = 20      # after opening, give the pipe this long to fill before judging flow
+NOFLOW_CLOSE_S    = 60      # open this long past the grace time with no flow -> close it (protects the pump) and flag a fault
+LEAK_LITRES       = 2.0     # water counted with every valve CLOSED within LEAK_WINDOW_S -> leak / stuck valve alert
+LEAK_WINDOW_S     = 120
+ESTOP_PIN         = _env_pin("AGRISAT_ESTOP_PIN")           # optional emergency-stop button, normally-closed contact to GND
+LED_PIN           = _env_pin("AGRISAT_LED_PIN")             # optional status LED: on while any valve is open
+ENABLE_LORA       = os.environ.get("AGRISAT_ENABLE_LORA", "0").strip() == "1"   # old LoRa field nodes; off: it also claims GPIO pins
+
 try:
     import RPi.GPIO as GPIO
     HAS_GPIO = True
 except ImportError:
     HAS_GPIO = False
-    print("[WARN] RPi.GPIO not available — physical test valve disabled")
+    print("[WARN] RPi.GPIO not available — valve relays disabled")
+
+def _lvl(on):
+    """GPIO level for 'relay energised' (on=True) or 'relay off' (on=False)."""
+    return GPIO.HIGH if (on == RELAY_ACTIVE_HIGH) else GPIO.LOW
+
+relay_state         = {}     # zone_id -> True while its relay is energised
+physical_valve_open = False  # any relay energised (kept for older code / dashboard compatibility)
+physical_open_since = None   # epoch the first relay was energised (used by the independent failsafe thread)
+flow_pulses         = 0
+_flow_hist          = collections.deque(maxlen=900)      # (time, cumulative pulses) once per second, for flow rate
+_flow_lock          = threading.Lock()
+litres_today        = {}     # zone_id -> litres counted today (flow sensor only)
+litres_unassigned   = collections.deque(maxlen=900)      # (time, litres) counted while every valve was closed
+zone_fault          = {}     # zone_id -> date the zone was blocked after a no-flow fault (AUTO will not reopen it that day)
+_estop_sim          = False  # tests / no-GPIO
+
+def zone_pin(zid):
+    """The relay pin of a zone, or None. One configured pin = legacy single relay shared by all zones."""
+    idx = [z["id"] for z in ZONES].index(int(zid)) if int(zid) in [z["id"] for z in ZONES] else None
+    if idx is None or not VALVE_PINS:
+        return None
+    return VALVE_PINS[idx] if len(VALVE_PINS) > 1 else VALVE_PINS[0]
+
+def per_zone_relays():
+    return len(VALVE_PINS) > 1
+
+def multi_zone_hw():
+    """More than one independently switched zone (local relays and/or remote nodes): then only ONE valve may be open at a time."""
+    return per_zone_relays() or bool(LORA_ZONES)
+
+def _flow_cb(channel):
+    global flow_pulses
+    with _flow_lock:
+        flow_pulses += 1
+
+def estop_active():
+    """True while the emergency-stop is pressed OR its wire is broken (normally-closed contact to GND, internal pull-up)."""
+    if ESTOP_PIN is None:
+        return False
+    if HAS_GPIO:
+        try:
+            return GPIO.input(ESTOP_PIN) == GPIO.HIGH
+        except Exception:
+            return True                                  # cannot read it: assume pressed (fail safe)
+    return _estop_sim
 
 def init_valve_gpio():
     if not HAS_GPIO:
@@ -104,23 +184,114 @@ def init_valve_gpio():
     try:
         GPIO.setmode(GPIO.BCM)
         GPIO.setwarnings(False)
-        GPIO.setup(VALVE_GPIO_PIN, GPIO.OUT, initial=GPIO.LOW)  # relay is ACTIVE-HIGH: LOW = relay off = valve closed
-        log.info(f"[Valve] GPIO{VALVE_GPIO_PIN} claimed for physical test valve")
+        for pin in dict.fromkeys(VALVE_PINS):
+            GPIO.setup(pin, GPIO.OUT, initial=_lvl(False))      # relay off = valve closed
+        if FLOW_PIN is not None:
+            GPIO.setup(FLOW_PIN, GPIO.IN, pull_up_down=GPIO.PUD_DOWN)
+            GPIO.add_event_detect(FLOW_PIN, GPIO.RISING, callback=_flow_cb)
+        if ESTOP_PIN is not None:
+            GPIO.setup(ESTOP_PIN, GPIO.IN, pull_up_down=GPIO.PUD_UP)
+        if LED_PIN is not None:
+            GPIO.setup(LED_PIN, GPIO.OUT, initial=GPIO.LOW)
+        log.info(f"[Valve] relays on GPIO {VALVE_PINS} ({'active-high' if RELAY_ACTIVE_HIGH else 'active-low'}), "
+                 f"flow sensor {'GPIO' + str(FLOW_PIN) if FLOW_PIN is not None else 'none'}, "
+                 f"E-stop {'GPIO' + str(ESTOP_PIN) if ESTOP_PIN is not None else 'none'}")
     except Exception as e:
         log.error(f"[Valve] GPIO init failed: {e}")
 
-physical_valve_open = False   # tracked separately from node_data — see publish_dashboard()
-physical_open_since = None    # epoch the relay was last energised (used by the independent failsafe thread)
+def _write_relay(pin, on):
+    if HAS_GPIO:
+        GPIO.output(pin, _lvl(on))
+
+def _update_aggregates():
+    global physical_valve_open, physical_open_since
+    anyopen = any(relay_state.values())
+    if anyopen and not physical_valve_open:
+        physical_open_since = time.time()
+    if not anyopen:
+        physical_open_since = None
+    physical_valve_open = anyopen
+    if HAS_GPIO and LED_PIN is not None:
+        try: GPIO.output(LED_PIN, GPIO.HIGH if anyopen else GPIO.LOW)
+        except Exception: pass
+
+def sync_relays():
+    """Drive every relay from valve_open_since. Hardware interlock: with one relay per zone, at most ONE relay is ever energised
+    (one pump / one pipe), whatever the callers ask for; the oldest open zone wins."""
+    wanted = list(valve_open_since)
+    if multi_zone_hw() and len(wanted) > 1:
+        log.error(f"[Safety] zones {wanted} all wanted open: interlock keeps only zone {wanted[0]}")
+        for zid in wanted[1:]:
+            valve_open_since.pop(zid, None)
+        wanted = wanted[:1]
+    for z in ZONES:
+        zid = z["id"]; pin = zone_pin(zid)
+        if pin is None or zid in LORA_ZONES:
+            continue
+        on = zid in valve_open_since
+        if per_zone_relays():
+            _write_relay(pin, on); relay_state[zid] = on
+    if not per_zone_relays():                                    # legacy: one relay stands in for every zone
+        pin = zone_pin(ZONES[0]["id"])
+        on = bool(valve_open_since)
+        if pin is not None:
+            _write_relay(pin, on)
+        for z in ZONES:
+            relay_state[z["id"]] = on
+    _update_aggregates()
+
+def all_relays_off():
+    """Unconditionally de-energise every relay (emergency stop, failsafe, shutdown, crash)."""
+    for pin in dict.fromkeys(VALVE_PINS):
+        try: _write_relay(pin, False)
+        except Exception: pass
+    relay_state.clear()
+    _update_aggregates()
 
 def set_physical_valve(open_: bool):
-    global physical_valve_open, physical_open_since
-    if open_ and not physical_valve_open:
-        physical_open_since = time.time()
+    """Older single-valve entry point, kept for tools/tests: False = everything off; True = energise the first zone's relay."""
     if not open_:
-        physical_open_since = None
-    physical_valve_open = open_
-    if HAS_GPIO:
-        GPIO.output(VALVE_GPIO_PIN, GPIO.HIGH if open_ else GPIO.LOW)
+        all_relays_off()
+        return
+    pin = zone_pin(ZONES[0]["id"])
+    if pin is not None:
+        _write_relay(pin, True)
+    relay_state[ZONES[0]["id"]] = True
+    _update_aggregates()
+
+def valve_state(zid):
+    if int(zid) in LORA_ZONES:
+        return bool((node_data.get(_node_for_zone(int(zid))) or {}).get("valve"))     # what the remote node itself reported
+    return bool(relay_state.get(int(zid), False)) if per_zone_relays() else bool(physical_valve_open)
+
+def flow_sample():
+    """Once a second: store the pulse counter (for the flow rate) and attribute new litres to the open zone, or to 'leak' if none is open."""
+    if FLOW_PIN is None:
+        return
+    now = time.time()
+    with _flow_lock:
+        total = flow_pulses
+    prev = _flow_hist[-1][1] if _flow_hist else total
+    _flow_hist.append((now, total))
+    litres = (total - prev) / FLOW_PULSES_PER_L
+    if litres > 0:
+        if valve_open_since:
+            zid = next(iter(valve_open_since)); litres_today[zid] = litres_today.get(zid, 0.0) + litres
+        else:
+            litres_unassigned.append((now, litres))
+
+def flow_lpm(window=10.0):
+    """Litres per minute over the last `window` seconds, or None without a sensor / without enough history."""
+    if FLOW_PIN is None or len(_flow_hist) < 2:
+        return None
+    now, cur = _flow_hist[-1]
+    old = None
+    for t, c in _flow_hist:
+        if t >= now - window:
+            old = (t, c); break
+    if old is None or now - old[0] < min(window, 3.0):
+        return None
+    return ((cur - old[1]) / FLOW_PULSES_PER_L) / ((now - old[0]) / 60.0)
 
 # ══════════════════════════════════════════════════════════════════════
 # CONFIGURATION
@@ -263,6 +434,183 @@ def build_valve_cmd(zone_id: int, state: bool) -> str:
 def build_stop_cmd() -> str:
     return "CMD:ALL:STOP"
 
+
+# ══════════════════════════════════════════════════════════════════════
+# LONG-RANGE LINK — ESP32 LoRa modem (USB) <-> ESP32 LoRa field nodes (see hardware/esp32/README.md)
+# ══════════════════════════════════════════════════════════════════════
+# The Pi stays the brain. Zones listed in AGRISAT_LORA_ZONES are switched by an ESP32 field node far away; the Pi talks to them through
+# an ESP32 LoRa modem plugged into USB. Every frame is authenticated (HMAC-SHA256, truncated to 64 bits) with AGRISAT_LORA_KEY, carries
+# an ever-increasing sequence number (no replay) and a direction letter (no reflection). The NODE enforces the safety rules itself:
+# its own maximum run time, a dead-man timer (closes if the Pi goes silent), no-flow and E-stop. LoRa being lossy, the Pi retries.
+#   frame:  TC1,<P|N>,<node>,<seq>,<cmd>,<a>,<b>,<c>,<d>,<mac16>
+#   Pi->node  O a=run seconds | C | H (keep-alive) | Q (status please) | X (close everything; node 0 = all)
+#   node->Pi  S a=1 open/0 closed, b=seconds left, c=decilitres this run (-1 = no sensor), d=flags (1 no-flow, 2 E-stop, 4 dead-man, 8 timer)
+def _env_hex(name):
+    try:
+        return bytes.fromhex(os.environ.get(name, "").strip())
+    except ValueError:
+        return b""
+
+LORA_KEY          = _env_hex("AGRISAT_LORA_KEY")                      # 32 bytes (openssl rand -hex 32); empty = LoRa zones refused (fail closed)
+LORA_PORT         = os.environ.get("AGRISAT_LORA_PORT", "/dev/ttyUSB0")
+LORA_ZONES        = {int(x) for x in os.environ.get("AGRISAT_LORA_ZONES", "").replace(" ", "").split(",") if x.isdigit()}
+MANUAL_OPEN_SECS  = 1800        # a dashboard OPEN with no length is limited to this on a remote node
+NODE_HEARTBEAT_S  = 30          # keep-alive while a remote valve is open (the node closes itself after ~180 s of silence)
+LORA_OPEN_RETRY_S = 10
+LORA_OPEN_TRIES   = 3
+LORA_CMDS_PI, LORA_CMDS_NODE = {"O", "C", "H", "Q", "X"}, {"S"}
+lora_modem        = None
+lora_outbox       = collections.deque(maxlen=300)   # every frame sent (for the log and the tests)
+_open_secs_hint   = {}          # zone -> seconds for the next OPEN (set by the sequencer)
+_open_tries       = {}          # zone -> [attempts, last_try_time]
+_last_hb          = {}
+
+def lora_mac(key, text):
+    return hmac.new(key, text.encode(), hashlib.sha256).hexdigest()[:16]
+
+def lora_frame(direction, node, seq, cmd, a=0, b=0, c=0, d=0, key=None):
+    text = f"TC1,{direction},{int(node)},{int(seq)},{cmd},{int(a)},{int(b)},{int(c)},{int(d)}"
+    return text + "," + lora_mac(LORA_KEY if key is None else key, text)
+
+def lora_parse(line, key=None):
+    """Return the frame as a dict if it is well formed and its MAC is right, else None (never raises)."""
+    key = LORA_KEY if key is None else key
+    try:
+        line = line.strip()
+        if not key or len(line) > 140:
+            return None
+        parts = line.split(",")
+        if len(parts) != 10 or parts[0] != "TC1" or parts[1] not in ("P", "N"):
+            return None
+        text, mac = ",".join(parts[:9]), parts[9]
+        if not hmac.compare_digest(lora_mac(key, text), mac):
+            return None
+        node, seq = int(parts[2]), int(parts[3])
+        a, b, c, d = (int(x) for x in parts[5:9])
+        cmd = parts[4]
+        if seq < 0 or node < 0 or cmd not in (LORA_CMDS_PI if parts[1] == "P" else LORA_CMDS_NODE):
+            return None
+        return {"dir": parts[1], "node": node, "seq": seq, "cmd": cmd, "a": a, "b": b, "c": c, "d": d}
+    except Exception:
+        return None
+
+def _next_lora_seq():
+    seq = max(int(executed.get("lora_tx", 0)) + 1, int(time.time() * 10))
+    executed["lora_tx"] = seq
+    return seq
+
+def node_send(zid, cmd, a=0):
+    """Send one authenticated frame to the field node of zone `zid` (node id = zone id; 0 = all). False if it cannot be sent."""
+    if not LORA_KEY:
+        log.error("[LoRa] AGRISAT_LORA_KEY is not set — remote zone command refused (fail closed)")
+        return False
+    frame = lora_frame("P", zid, _next_lora_seq(), cmd, a)
+    lora_outbox.append(frame)
+    if cmd in ("O", "C", "X"):
+        save_state()                                              # the sequence number survives a restart
+    if lora_modem is not None:
+        try:
+            lora_modem.send(frame)
+        except Exception as e:
+            log.error(f"[LoRa] modem write failed: {e}")
+            return False
+    else:
+        log.debug(f"[LoRa SIM] -> {frame}")
+    return True
+
+class LoRaModem:
+    """The ESP32 LoRa modem on USB: lines 'TX <frame>' go out; 'RX <rssi> <snr> <frame>' come in."""
+    def __init__(self, port):
+        self.ser = pyserial.Serial(port, 115200, timeout=1)
+        self._lock = threading.Lock()
+        threading.Thread(target=self._reader, daemon=True, name="lora-rx").start()
+    def send(self, frame):
+        with self._lock:
+            self.ser.write(("TX " + frame + "\n").encode())
+    def _reader(self):
+        while True:
+            try:
+                line = self.ser.readline().decode(errors="ignore")
+                if line:
+                    lora_modem_line(line)
+            except Exception as e:
+                log.error(f"[LoRa] modem read error: {e}")
+                time.sleep(2)
+
+def lora_modem_line(line):
+    """One line from the modem. Only a correctly signed, newer status frame from a configured remote zone is used."""
+    parts = line.strip().split(" ", 3)
+    if len(parts) != 4 or parts[0] != "RX":
+        return None
+    d = lora_parse(parts[3])
+    if d is None or d["dir"] != "N" or d["cmd"] != "S" or d["node"] not in LORA_ZONES:
+        return None
+    last = executed.setdefault("lora_rx", {})
+    if d["seq"] <= int(last.get(str(d["node"]), -1)):
+        return None                                               # replay or duplicate
+    last[str(d["node"])] = d["seq"]
+    try:
+        rssi, snr = float(parts[1]), float(parts[2])
+    except ValueError:
+        rssi = snr = None
+    apply_node_status(d, rssi, snr)
+    return d
+
+def apply_node_status(d, rssi=None, snr=None):
+    zid = d["node"]; addr = _node_for_zone(zid)
+    if addr is None or addr not in node_data:
+        return
+    node_data[addr].update(valve=bool(d["a"]), last_seen=time.time(), remaining=d["b"], rssi=rssi, snr=snr,
+                           litres=None if d["c"] < 0 else d["c"] / 10.0, flags=d["d"])
+    if d["d"] & 1:
+        zone_fault[zid] = _today_ist()
+        log_event("NODE_NO_FLOW", zid, "node")
+    if d["d"] & 2:
+        log_event("NODE_ESTOP", zid, "node")
+    if not d["a"] and zid in valve_open_since and time.time() - valve_open_since[zid] > 15:
+        log.warning(f"[LoRa] Zone {zid}: the node reports CLOSED (flags {d['d']}) while the Pi thought it open — recording the close")
+        command_valve(zid, False, "watchdog")
+
+def init_lora_modem():
+    global lora_modem
+    if not LORA_ZONES:
+        return
+    if not LORA_KEY:
+        log.error("[LoRa] zones %s are remote but AGRISAT_LORA_KEY is empty — they cannot be opened" % sorted(LORA_ZONES))
+        return
+    if not HAS_SERIAL:
+        log.error("[LoRa] pyserial is not installed (pip install pyserial) — remote zones cannot be reached")
+        return
+    try:
+        lora_modem = LoRaModem(LORA_PORT)
+        log.info(f"[LoRa] modem on {LORA_PORT}, remote zones {sorted(LORA_ZONES)}")
+    except Exception as e:
+        log.error(f"[LoRa] cannot open the modem on {LORA_PORT}: {e}")
+
+def lora_housekeeping():
+    """Every tick: keep-alive for open remote valves, retry an OPEN the node has not confirmed yet."""
+    now = time.time()
+    for zid in list(valve_open_since):
+        if zid not in LORA_ZONES:
+            continue
+        nd = node_data.get(_node_for_zone(zid)) or {}
+        confirmed = bool(nd.get("valve")) and nd.get("last_seen", 0) > valve_open_since[zid]
+        if not confirmed:
+            tries = _open_tries.setdefault(zid, [1, valve_open_since[zid]])
+            if now - tries[1] >= LORA_OPEN_RETRY_S:
+                if tries[0] >= LORA_OPEN_TRIES:
+                    log.error(f"[LoRa] Zone {zid}: the node never confirmed OPEN after {tries[0]} tries — closing and flagging it")
+                    log_event("UNCONFIRMED", zid, "watchdog", "remote OPEN not confirmed")
+                    _open_tries.pop(zid, None)
+                    command_valve(zid, False, "watchdog")
+                    continue
+                left = max(60, int(valve_planned_secs.get(zid, MANUAL_OPEN_SECS) - (now - valve_open_since[zid])))
+                node_send(zid, "O", min(left, MAX_IRRIGATE_SECS)); tries[0] += 1; tries[1] = now
+        else:
+            _open_tries.pop(zid, None)
+        if now - _last_hb.get(zid, 0) >= NODE_HEARTBEAT_S:
+            node_send(zid, "H"); _last_hb[zid] = now
+
 # ══════════════════════════════════════════════════════════════════════
 # VALVE SAFETY LAYER — every open/close goes through command_valve()
 #   • MAX_IRRIGATE_SECS : watchdog force-closes any run longer than this
@@ -322,6 +670,19 @@ def command_valve(zone_id, state: bool, source: str = "auto") -> bool:
         return False
     now = time.time()
     if state:
+        if estop_active():
+            log.warning(f"[Safety] Zone {zone_id}: EMERGENCY STOP is pressed — open refused")
+            log_event("BLOCKED_ESTOP", zone_id, source)
+            return False
+        if source == "auto" and zone_fault.get(zone_id) == _today_ist():
+            log.warning(f"[Safety] Zone {zone_id}: blocked today after a no-flow fault — AUTO open refused")
+            log_event("BLOCKED_FAULT", zone_id, source)
+            return False
+        others = [z for z in valve_open_since if z != zone_id]
+        if multi_zone_hw() and others:
+            log.warning(f"[Safety] Zone {zone_id}: zone {others[0]} is open — one valve at a time, open refused")
+            log_event("BLOCKED_INTERLOCK", zone_id, source)
+            return False
         if source == "auto" and daily_run_secs.get(zone_id, 0) >= MAX_DAILY_SECS:
             log.warning(f"[Safety] Zone {zone_id}: daily cap {MAX_DAILY_SECS}s reached — AUTO open blocked")
             log_event("BLOCKED_DAILY_CAP", zone_id, source)
@@ -338,9 +699,18 @@ def command_valve(zone_id, state: bool, source: str = "auto") -> bool:
     lora_send(build_valve_cmd(zone_id, state))
     pending_confirm[zone_id] = (state, now)
     log_event("OPEN" if state else "CLOSE", zone_id, source)
-    # One physical relay stands in for all zones during bring-up: keep it open
-    # while any zone is open, close it only when none are.
-    set_physical_valve(bool(valve_open_since))
+    sync_relays()
+    if zone_id in LORA_ZONES:
+        if state:
+            secs = int(min(_open_secs_hint.pop(zone_id, MANUAL_OPEN_SECS), MAX_IRRIGATE_SECS))
+            _open_tries[zone_id] = [1, now]; _last_hb[zone_id] = now
+            if not node_send(zone_id, "O", secs):
+                valve_open_since.pop(zone_id, None); sync_relays()
+                log.error(f"[LoRa] Zone {zone_id}: OPEN could not be sent — not opened")
+                return False
+        else:
+            _open_tries.pop(zone_id, None)
+            node_send(zone_id, "C"); node_send(zone_id, "C")      # sent twice: LoRa can drop a frame
     return True
 
 def stop_all_valves():
@@ -349,17 +719,49 @@ def stop_all_valves():
         record_confirmed_run(zid)
     run_queue.clear()
     lora_send(build_stop_cmd())
-    set_physical_valve(False)
+    if LORA_ZONES:
+        for _ in range(2):
+            node_send(0, "X")
+    all_relays_off()
     valve_planned_secs.clear()
     pending_confirm.clear()
     log_event("EMERGENCY_STOP", None, "manual")
+
+_last_leak_alert = [0.0]
 
 def enforce_valve_limits():
     """Watchdog (runs every loop tick):
        • force-close any run past MAX_IRRIGATE_SECS
        • fail-safe: close a zone whose field node went silent for NODE_STALE_SECS (H2)
        • flag valve commands the node never confirmed within CONFIRM_WAIT_SECS (H3)"""
+    global auto_mode
     now = time.time()
+    flow_sample()
+    lora_housekeeping()
+    if estop_active() and (valve_open_since or auto_mode):
+        log.warning("[Safety] EMERGENCY STOP pressed — everything closed, AUTO off until the dashboard turns it on again")
+        stop_all_valves(); auto_mode = False
+    if FLOW_PIN is not None:
+        for zid, t0 in list(valve_open_since.items()):
+            lpm = flow_lpm(NOFLOW_CLOSE_S)
+            if now - t0 > FLOW_GRACE_S + NOFLOW_CLOSE_S and lpm is not None and lpm < FLOW_MIN_LPM:
+                log.error(f"[Safety] Zone {zid}: open {now - t0:.0f}s but flow only {lpm:.2f} L/min — NO FLOW, closing (pump protection)")
+                zone_fault[zid] = _today_ist()
+                command_valve(zid, False, "watchdog")
+                log_event("NO_FLOW", zid, "watchdog", f"{lpm:.2f} L/min")
+                if mqtt_conn:
+                    mqtt_conn.publish(TOPIC_DATA, json.dumps({"ai_action": f"ZONE_{zid}_NO_FLOW",
+                                                               "reason": f"no water flow ({lpm:.2f} L/min) — closed to protect the pump; check pump, filter and pipe"}))
+        if not valve_open_since:
+            while litres_unassigned and now - litres_unassigned[0][0] > LEAK_WINDOW_S:
+                litres_unassigned.popleft()
+            if sum(l for _, l in litres_unassigned) >= LEAK_LITRES and now - _last_leak_alert[0] > 900:
+                _last_leak_alert[0] = now
+                log.error("[Safety] water flowing while every valve is CLOSED — leak or stuck valve")
+                log_event("LEAK", None, "watchdog", f"{sum(l for _, l in litres_unassigned):.1f} L")
+                if mqtt_conn:
+                    mqtt_conn.publish(TOPIC_DATA, json.dumps({"ai_action": "LEAK_ALERT",
+                                                               "reason": "water is flowing while every valve is closed — leak or stuck valve"}))
     for zid, t0 in list(valve_open_since.items()):
         addr = _node_for_zone(zid)
         nd = node_data.get(addr)
@@ -444,6 +846,9 @@ class LoRaReceiver(LoRa if HAS_LORA else object):
 
 def init_lora():
     global lora_radio
+    if not ENABLE_LORA:
+        log.info("[LoRa] disabled (AGRISAT_ENABLE_LORA=0): valves are driven directly by this Pi's GPIO")
+        return
     if not HAS_LORA:
         log.warning("[LoRa] Library not available — running in simulation mode")
         return
@@ -520,7 +925,13 @@ def valve_confirmed(zid):
     nd = node_data.get(_node_for_zone(zid))
     if nd and nd["last_seen"] > 0:
         return bool(nd["valve"]) and time.time() - nd["last_seen"] <= NODE_STALE_SECS
-    return bool(physical_valve_open)
+    if FLOW_PIN is not None:                      # a flow sensor: confirmed = water is really moving
+        t0 = valve_open_since.get(zid)
+        if t0 is None or time.time() - t0 < FLOW_GRACE_S:
+            return False
+        lpm = flow_lpm(10.0)
+        return lpm is not None and lpm >= FLOW_MIN_LPM
+    return valve_state(zid)                       # no sensor: relay energised (commanded), the best the hardware can say
 
 _last_track = time.time()
 def track_confirmed_runs():
@@ -712,6 +1123,7 @@ def run_sequencer():
         return
     if run_queue and not valve_open_since and not rain_guard_active():
         zid, secs = run_queue.pop(0)
+        _open_secs_hint[zid] = secs
         if command_valve(zid, True, "auto"):
             valve_planned_secs[zid] = secs
             log.info(f"[AI] Zone {zid}: OPEN for {secs/60:.0f} min (decision {decision['doc'].get('date') if decision['doc'] else 'default'})")
@@ -958,9 +1370,10 @@ def publish_dashboard():
                     # node_data's (always-False, no hardware) value. Otherwise
                     # the dashboard's state-sync logic force-closes the valve
                     # again a few seconds after every real OPEN command.
-                    "valve":    physical_valve_open,
+                    "valve":    valve_state(z["id"]),
                     "temp":     node_data[z["node_id"]]["temp"],
-                    "online":   (time.time() - node_data[z["node_id"]]["last_seen"]) < 30,
+                    "online":   (time.time() - node_data[z["node_id"]]["last_seen"]) < (150 if LORA_ZONES else 30),
+                    "rssi":     node_data[z["node_id"]].get("rssi"),
                 }
                 for z in ZONES
             ],
@@ -968,7 +1381,9 @@ def publish_dashboard():
             "moisture":    [node_data[z["node_id"]]["moisture"] for z in ZONES],
             "temperature": weather["temp"],
             "humidity":    weather["humidity"],
-            "valve":       [physical_valve_open for z in ZONES],
+            "valve":       [valve_state(z["id"]) for z in ZONES],
+            "flow_lpm":    flow_lpm(10.0), "litres_today": {str(k): round(v, 1) for k, v in litres_today.items()},
+            "estop":       estop_active(), "zone_fault": {str(k): v for k, v in zone_fault.items()},
             "pico_online": all(
                 (time.time() - node_data[z["node_id"]]["last_seen"]) < 30
                 for z in ZONES
@@ -1007,10 +1422,8 @@ def _failsafe_thread():
             t0 = physical_open_since
             if physical_valve_open and t0 and time.time() - t0 > FAILSAFE_HARD_CUTOFF_S:
                 log.error(f"[Failsafe] relay energised {time.time() - t0:.0f}s > {FAILSAFE_HARD_CUTOFF_S}s — forcing CLOSED")
-                if HAS_GPIO:
-                    GPIO.output(VALVE_GPIO_PIN, GPIO.LOW)
+                all_relays_off()
                 valve_open_since.clear()
-                set_physical_valve(False)
         except Exception as e:
             log.error(f"[Failsafe] {e}")
 
@@ -1019,9 +1432,46 @@ def safe_off():
     if HAS_GPIO:
         GPIO.setmode(GPIO.BCM)
         GPIO.setwarnings(False)
-        GPIO.setup(VALVE_GPIO_PIN, GPIO.OUT, initial=GPIO.LOW)
-        GPIO.output(VALVE_GPIO_PIN, GPIO.LOW)
-    print("valve relay driven LOW (closed)")
+        for pin in dict.fromkeys(VALVE_PINS):
+            GPIO.setup(pin, GPIO.OUT, initial=_lvl(False))
+            GPIO.output(pin, _lvl(False))
+    print(f"valve relays {VALVE_PINS} driven to OFF (closed)")
+
+def test_zones(secs=8, sleep=time.sleep):
+    """`brain.py --test-zones [secs]`: commissioning check. Opens each zone in turn for `secs`, reports the relay and (with a flow
+    sensor) the measured flow, and ALWAYS ends with every relay off. Run it with the service stopped (`sudo agrisat test`)."""
+    init_valve_gpio()
+    ok = True
+    try:
+        for z in ZONES:
+            zid = z["id"]; pin = zone_pin(zid)
+            print(f"Zone {zid} (GPIO{pin}): ", end="", flush=True)
+            if estop_active():
+                print("EMERGENCY STOP is pressed: aborted"); ok = False; break
+            valve_open_since.clear(); valve_open_since[zid] = time.time(); sync_relays()
+            with _flow_lock:
+                p0 = flow_pulses
+            t0 = time.time(); stopped = False
+            while time.time() - t0 < secs:
+                sleep(0.5)
+                if estop_active():
+                    stopped = True; break
+            with _flow_lock:
+                pulses = flow_pulses - p0
+            valve_open_since.clear(); all_relays_off()
+            if stopped:
+                print("EMERGENCY STOP pressed during the test: aborted"); ok = False; break
+            if FLOW_PIN is None:
+                print(f"relay switched for {secs}s (no flow sensor configured: listen for the valve click and check water by eye)")
+            else:
+                lpm = (pulses / FLOW_PULSES_PER_L) / (secs / 60.0)
+                good = lpm >= FLOW_MIN_LPM
+                ok = ok and good
+                print(f"{pulses} pulses = {pulses / FLOW_PULSES_PER_L:.2f} L, {lpm:.1f} L/min -> {'PASS' if good else 'FAIL (no / too little flow)'}")
+    finally:
+        valve_open_since.clear(); all_relays_off()
+    print("all relays are OFF." + ("" if ok else "  THE TEST DID NOT PASS."))
+    return ok
 
 def _shutdown(signum, frame):
     """systemd stop/restart (SIGTERM) or Ctrl-C: close every valve and release the relay pin LOW before exiting,
@@ -1031,12 +1481,14 @@ def _shutdown(signum, frame):
         stop_all_valves()
     except Exception as e:
         log.error(f"[Brain] stop_all_valves failed: {e}")
-    if HAS_GPIO:
-        try:
-            GPIO.output(VALVE_GPIO_PIN, GPIO.LOW)
+    try:
+        if LORA_ZONES:
+            node_send(0, "X")
+        all_relays_off()
+        if HAS_GPIO:
             GPIO.cleanup()
-        except Exception:
-            pass
+    except Exception:
+        pass
     raise SystemExit(0)
 
 def main():
@@ -1049,6 +1501,7 @@ def main():
 
     init_lora()
     init_valve_gpio()
+    init_lora_modem()
     threading.Thread(target=_failsafe_thread, daemon=True, name="failsafe").start()
     sd_notify("READY=1")
     init_mqtt()
@@ -1106,6 +1559,9 @@ if __name__ == "__main__":
     if "--safe-off" in sys.argv:
         safe_off()
         sys.exit(0)
+    if "--test-zones" in sys.argv:
+        nums = [a for a in sys.argv[1:] if a.replace(".", "", 1).isdigit()]
+        sys.exit(0 if test_zones(float(nums[0]) if nums else 8) else 1)
     try:
         main()
     except KeyboardInterrupt:
@@ -1119,9 +1575,8 @@ if __name__ == "__main__":
             stop_all_valves()
         except Exception:
             pass
-        if HAS_GPIO:
-            try:
-                GPIO.output(VALVE_GPIO_PIN, GPIO.LOW)
-            except Exception:
-                pass
+        try:
+            all_relays_off()
+        except Exception:
+            pass
         raise

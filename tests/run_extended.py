@@ -21,7 +21,7 @@ def run(label, cmd):
 
 print("\n── extended (advisory) checks ──")
 run("brain.py is signed (Pi updates)", [sys.executable, "scripts/sign_brain.py", "--check"])
-for t in ("test_gateway", "test_update_signing", "test_whatsapp", "test_indices", "test_proxy_setup", "test_usb_kit"):
+for t in ("test_gateway", "test_update_signing", "test_whatsapp", "test_indices", "test_proxy_setup", "test_usb_kit", "test_pi_hardware", "test_lora_link", "test_esp32_node", "test_esp32_sketches"):
     run(t, [sys.executable, f"tests/{t}.py"])
 if shutil.which("node"):
     for f in sorted((ROOT / "tests").glob("test_*.js")):

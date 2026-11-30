@@ -83,7 +83,7 @@ python3 -m venv --system-site-packages "$APP_DIR/venv"
 "$APP_DIR/venv/bin/pip" install --quiet --upgrade pip || warn "pip upgrade skipped"
 "$APP_DIR/venv/bin/pip" install --quiet paho-mqtt || warn "paho-mqtt not installed (dashboard link will be disabled until it is)"
 # optional hardware libraries — the gateway runs without them (simulation / disabled features)
-"$APP_DIR/venv/bin/pip" install --quiet pyLoRa      >"$LOG_DIR/pip-optional.log" 2>&1 || warn "pyLoRa not installed (LoRa radio disabled) — see $LOG_DIR/pip-optional.log"
+"$APP_DIR/venv/bin/pip" install --quiet pyserial   >"$LOG_DIR/pip-optional.log" 2>&1 || warn "pyserial not installed (the ESP32 LoRa modem cannot be used) - see $LOG_DIR/pip-optional.log"
 "$APP_DIR/venv/bin/pip" install --quiet Adafruit_DHT >>"$LOG_DIR/pip-optional.log" 2>&1 || warn "Adafruit_DHT not installed (no local temperature sensor; normal on newest Pi OS) — see $LOG_DIR/pip-optional.log"
 
 # ---- 5. settings + command key (kept on upgrade) ----
@@ -115,6 +115,21 @@ AGRISAT_UNCALIBRATED_MAX_MIN=30
 #AGRISAT_GITHUB_TOKEN=
 # 1 = download the newest gateway program from GitHub each night (with rollback). 0 = never.
 AGRISAT_AUTO_UPDATE=1
+# ---- Valve hardware (see hardware/raspberry_pi/HARDWARE.md). BCM pin numbers, zone 1,2,3 in this order. ----
+AGRISAT_VALVE_PINS=23,24,25
+# 1 = relay board is ACTIVE-HIGH (pin LOW = valve closed; stays closed while the Pi boots). 0 = active-low (needs pull-up resistors).
+AGRISAT_RELAY_ACTIVE_HIGH=1
+# Optional water-flow sensor (confirms real flow, protects the pump, finds leaks). Empty = none. Calibrate pulses per litre with a bucket test.
+#AGRISAT_FLOW_PIN=16
+#AGRISAT_FLOW_PULSES_PER_L=450
+# Optional emergency-stop button: normally-closed contact between this pin and GND (pressed or wire cut = stop). Empty = none.
+#AGRISAT_ESTOP_PIN=21
+#AGRISAT_LED_PIN=26
+# ---- Long range: zones switched by ESP32 LoRa field nodes through an ESP32 LoRa modem on USB (see hardware/esp32/README.md) ----
+# Zones that are remote, for example 2,3 (empty = every zone is wired to this Pi). The key must also be set on every node:  openssl rand -hex 32
+#AGRISAT_LORA_ZONES=2,3
+#AGRISAT_LORA_KEY=
+#AGRISAT_LORA_PORT=/dev/ttyUSB0
 EOF
 else
   say "Keeping your existing settings and command key"
@@ -180,6 +195,12 @@ case "${1:-help}" in
              *)   echo "usage: sudo agrisat auto on|off" ;;
            esac ;;
   update)  /opt/agrisat/update.sh ;;
+  test)    echo "Stopping the service, opening each zone for a few seconds, then restarting it..."
+           systemctl stop agrisat
+           ( set -a; . "$ENVF"; set +a; cd /opt/agrisat && /opt/agrisat/venv/bin/python brain.py --test-zones "${2:-8}" ); rc=$?
+           systemctl start agrisat; exit $rc ;;
+  lora-key) if grep -q '^AGRISAT_LORA_KEY=.\+' "$ENVF"; then grep '^AGRISAT_LORA_KEY=' "$ENVF" | cut -d= -f2-
+            else k="$(openssl rand -hex 32)"; sed -i "s/^#\?AGRISAT_LORA_KEY=.*/AGRISAT_LORA_KEY=$k/" "$ENVF"; echo "$k"; echo "(new key saved; put the same key in every field node: set key <this>)" >&2; fi ;;
   edit)    "${EDITOR:-nano}" "$ENVF"; echo "now run: sudo agrisat restart" ;;
   uninstall)
     systemctl disable --now agrisat agrisat-update.timer 2>/dev/null
@@ -187,7 +208,7 @@ case "${1:-help}" in
     systemctl daemon-reload; rm -rf /opt/agrisat
     echo "removed program + services. Settings kept in /etc/agrisat, data in /var/lib/agrisat (delete them by hand if you want)." ;;
   *) cat <<'USAGE'
-agrisat status | logs [n] | follow | restart | key | auto on|off | update | edit | uninstall
+agrisat status | logs [n] | follow | restart | key | lora-key | test [secs] | auto on|off | update | edit | uninstall
 (run with sudo)
 USAGE
   ;;
@@ -288,8 +309,9 @@ KEYBOX
 fi
 cat <<NEXT
 
- Useful commands (use sudo):  agrisat status | logs | key | auto on|off | update | edit | uninstall
- Valve relay: wired to GPIO23 (active-HIGH); LoRa module on SPI0 — see hardware/WIRING_GUIDE.txt
+ Useful commands (use sudo):  agrisat status | logs | key | lora-key | test | auto on|off | update | edit | uninstall
+ Valve relays: GPIO 23, 24, 25 (active-HIGH), one per zone. Wiring: hardware/raspberry_pi/HARDWARE.md.  Far zones over LoRa: hardware/esp32/README.md
+ Commissioning (pump disconnected):  sudo agrisat test
 ============================================================
 NEXT
 exit 0

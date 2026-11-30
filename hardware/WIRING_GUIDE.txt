@@ -1,3 +1,6 @@
+*** RETIRED DESIGN: this guide describes the first sensor-based version (ESP32 + Pico sensor hub). The current designs are in
+    hardware/raspberry_pi/HARDWARE.md (valves on the Pi) and hardware/esp32/README.md (long-range LoRa nodes). ***
+
 ╔══════════════════════════════════════════════════════════════════════╗
 ║     TERRA-CORE AgriSat — Complete Wiring Guide                       ║
 ║     ESP32 DevKit + Raspberry Pi Pico Sensor Hub                      ║
