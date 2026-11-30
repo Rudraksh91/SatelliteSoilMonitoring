@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-11-30T10:24:57+00:00",
-  "valid_until": "2026-12-02T10:24:57+00:00",
+  "generated_at": "2026-11-30T12:52:53+00:00",
+  "valid_until": "2026-12-02T12:52:53+00:00",
   "date": "2026-11-30",
   "calibrated": false,
   "missing_inputs": [
@@ -9,8 +9,8 @@
     "zones.area_m2 + flow_lph (using the 3 mm/h rate estimate)"
   ],
   "farm": {
-    "ndvi": 0.4548,
-    "kc": 0.67,
+    "ndvi": null,
+    "kc": null,
     "ndvi_stale": false,
     "ndvi_age_days": 3,
     "stress_flag": false,
@@ -29,39 +29,87 @@
     "p": 0.5,
     "source": "ESTIMATE: SoilGrids 250 m + Saxton-Rawls 2006 (replace with core/lab values)"
   },
+  "uncertainty": {
+    "members": 200,
+    "soil_measured": false,
+    "crop_confirmed": false,
+    "assumed_error_1sigma": {
+      "fc": 0.04,
+      "wp": 0.03,
+      "zr": 0.2,
+      "p": 0.08,
+      "kc": 0.1,
+      "et0": 0.08,
+      "rain": 0.15
+    },
+    "summary": "LOW: 69% of 200 model runs agree (soil values are estimates and crop values are table estimates)"
+  },
   "zones": [
     {
       "id": 1,
       "name": "Zone 1 \u2013 Boys Hostel",
-      "dr_mm": 32.46,
+      "dr_mm": 32.47,
       "raw_mm": 26.4,
       "taw_mm": 52.8,
       "dr_pct": 61.5,
       "decision": "IRRIGATE",
       "reason": "depletion 32.5 mm >= RAW 26.4 mm",
-      "run_minutes": 120
+      "run_minutes": 120,
+      "uncertainty": {
+        "p_irrigate": 0.69,
+        "confidence": "LOW",
+        "agrees_with_decision": true,
+        "dr_mm_p10": 20.5,
+        "dr_mm_p50": 30.1,
+        "dr_mm_p90": 37.6,
+        "run_minutes_p10": 120.0,
+        "run_minutes_p50": 120.0,
+        "run_minutes_p90": 120.0
+      }
     },
     {
       "id": 2,
       "name": "Zone 2 \u2013 Main College",
-      "dr_mm": 32.46,
+      "dr_mm": 32.47,
       "raw_mm": 26.4,
       "taw_mm": 52.8,
       "dr_pct": 61.5,
       "decision": "IRRIGATE",
       "reason": "depletion 32.5 mm >= RAW 26.4 mm",
-      "run_minutes": 120
+      "run_minutes": 120,
+      "uncertainty": {
+        "p_irrigate": 0.69,
+        "confidence": "LOW",
+        "agrees_with_decision": true,
+        "dr_mm_p10": 20.5,
+        "dr_mm_p50": 30.1,
+        "dr_mm_p90": 37.6,
+        "run_minutes_p10": 120.0,
+        "run_minutes_p50": 120.0,
+        "run_minutes_p90": 120.0
+      }
     },
     {
       "id": 3,
       "name": "Zone 3 \u2013 Diploma College",
-      "dr_mm": 32.46,
+      "dr_mm": 32.47,
       "raw_mm": 26.4,
       "taw_mm": 52.8,
       "dr_pct": 61.5,
       "decision": "IRRIGATE",
       "reason": "depletion 32.5 mm >= RAW 26.4 mm",
-      "run_minutes": 120
+      "run_minutes": 120,
+      "uncertainty": {
+        "p_irrigate": 0.69,
+        "confidence": "LOW",
+        "agrees_with_decision": true,
+        "dr_mm_p10": 20.5,
+        "dr_mm_p50": 30.1,
+        "dr_mm_p90": 37.6,
+        "run_minutes_p10": 120.0,
+        "run_minutes_p50": 120.0,
+        "run_minutes_p90": 120.0
+      }
     }
   ],
   "sequence": [
