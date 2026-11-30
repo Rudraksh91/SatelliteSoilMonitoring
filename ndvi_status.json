@@ -1,10 +1,10 @@
 {
-  "updated": "2026-11-29T14:42:26.002229",
+  "updated": "2026-11-30T15:54:23.032442",
   "scene_date": "2026-11-27",
-  "scene_age_days": 2,
+  "scene_age_days": 3,
   "scenes_in_composite": 16,
-  "jpeg_name": "NDVI_Dediapada_2026-11-29.jpeg",
-  "jpeg_id": "2026-11-29_2026-11-27",
+  "jpeg_name": "NDVI_Dediapada_2026-11-30.jpeg",
+  "jpeg_id": "2026-11-30_2026-11-27",
   "jpeg_url": "https://raw.githubusercontent.com/Rudraksh91/SatelliteSoilMonitoring/main/ndvi_latest.jpeg",
   "zones": [
     {
@@ -42,8 +42,8 @@
     }
   ],
   "weather": {
-    "et0_mm_day": 3.13,
+    "et0_mm_day": 2.78,
     "rain_3d_mm": 0,
-    "vpd_kpa": 1.29
+    "vpd_kpa": 1.4
   }
 }
