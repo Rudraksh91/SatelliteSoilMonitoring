@@ -378,7 +378,12 @@ def run(cfg, state, weather, ndvi_series, events, today, history=None):
             if len(forcing) < A.SPINUP_DAYS + 30:
                 alerts.append(f"Radar check skipped for zone {z['id']}: only {len(forcing)} consecutive days of weather history.")
                 continue
-            assim[z["id"]] = A.assimilate(forcing, params, history["sar"], today, a_window, a_mode)
+            anchor = None
+            if cfg["start"].get("date"):          # the owner's known starting state: the radar check must respect it too
+                a_day = date.fromisoformat(cfg["start"]["date"])
+                if forcing[0][0] <= a_day <= forcing[-1][0]:
+                    anchor = (a_day, float(cfg["start"].get("depletion_mm", 0.0)), U.INIT_SD["anchored"])
+            assim[z["id"]] = A.assimilate(forcing, params, history["sar"], today, a_window, a_mode, anchor)
 
     dec_zones, sequence, runs = [], [], {}
     zones_changed = []

@@ -42,8 +42,10 @@ def zscores(xs):
     return [(x - m) / sd for x in xs] if sd > 1e-9 else None
 
 
-def replay(forcing, params, init_frac, init_sd):
+def replay(forcing, params, init_frac, init_sd, anchor=None):
     """Run every member through the same days. forcing = [(date, et0, kc, rain, irrigation_mm)].
+    `anchor` = (date, depletion_mm, sd_fraction_of_taw): a fact the owner entered (soil sample / known refill); at the start of
+    that day every member is reset to it (plus the stated uncertainty), exactly like the plain model does.
     Returns (traj, final_dr): traj[i][date] = saturation 1 - Dr/TAW (1 = field capacity, 0 = wilting point)."""
     members = []
     for i, pr in enumerate(params):
@@ -51,6 +53,10 @@ def replay(forcing, params, init_frac, init_sd):
         members.append(min(max((1 - init_frac) * pr["taw"] + g * init_sd * pr["taw"], 0.0), pr["taw"]))
     traj = [dict() for _ in params]
     for day, et0, kc, rain, irr in forcing:
+        if anchor and day == anchor[0]:
+            for i, pr in enumerate(params):
+                g = U._rng(i, 4711).gauss(0, 1)
+                members[i] = min(max(anchor[1] + g * anchor[2] * pr["taw"], 0.0), pr["taw"])
         for i, pr in enumerate(params):
             dr, *_ = M.update_depletion(members[i], et0 * pr["et0"], min(kc * pr["kc"], 1.3), rain * pr["rain"], irr,
                                         pr["taw"], pr["p"])
@@ -134,13 +140,13 @@ def rolling_validation(sat_at_obs, obs_db, first_scored):
     return {"tests": tests, "hits_posterior": hits_post, "hits_prior": hits_prior}
 
 
-def assimilate(forcing, params, sar_rows, today, window_days=200, mode="auto"):
+def assimilate(forcing, params, sar_rows, today, window_days=200, mode="auto", anchor=None):
     """Weights for one zone. forcing: [(date, et0, kc, rain, irr_mm)] covering the window up to yesterday.
     Returns {"status", "weights" (or None), "final_dr", "report"}. status: off | collecting | shadow | active."""
     report = {"mode": mode, "window_days": window_days}
     if mode == "off" or not forcing:
         return {"status": "off", "weights": None, "final_dr": None, "report": dict(report, status="off")}
-    traj, final_dr = replay(forcing, params, init_frac=0.5, init_sd=0.25)
+    traj, final_dr = replay(forcing, params, init_frac=0.5, init_sd=0.25, anchor=anchor)
     first_scored = forcing[0][0] + timedelta(days=SPINUP_DAYS)
     obs = [(date.fromisoformat(r["date"]), radar_index(r)) for r in sar_rows
            if forcing[0][0] <= date.fromisoformat(r["date"]) <= forcing[-1][0]]

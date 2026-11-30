@@ -41,6 +41,14 @@ check("the one member that matches the radar gets the most weight", w[0] == max(
 tr, fin = A.replay(forcing, params[:5], 0.5, 0.25)
 check("replay keeps every member inside 0..1 saturation", all(0 <= v <= 1 for t in tr for v in t.values()) and len(fin) == 5)
 
+# the owner's anchor (soil sample / known refill) is respected by the replay
+a_day = forcing[150][0]          # inside a dry spell, so a reset is clearly visible
+tr_a, fin_a = A.replay(forcing[:154], params, 0.5, 0.25, anchor=(a_day, 0.0, 0.04))
+sat_after = sum(tr_a[i][forcing[151][0]] for i in range(U.N_MEMBERS)) / U.N_MEMBERS
+tr_n, _ = A.replay(forcing[:154], params, 0.5, 0.25)
+sat_free = sum(tr_n[i][forcing[151][0]] for i in range(U.N_MEMBERS)) / U.N_MEMBERS
+check("an anchor 'soil was full on day X' resets the replay (members are ~full right after it)", sat_after > 0.6 and sat_after > sat_free + 0.15)
+
 # ── recovery of a known truth ──
 order = sorted(range(U.N_MEMBERS), key=lambda i: params[i]["taw"])
 prior_mean = sum(p["taw"] for p in params) / U.N_MEMBERS
