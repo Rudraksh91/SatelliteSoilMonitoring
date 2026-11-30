@@ -18,7 +18,7 @@ with no extra program needed. (Install needs the START_HERE launcher below, on a
 
 WHAT THE CHOICES DO
   Installation guide : a step-by-step, printable guide to wire and install everything on a Raspberry Pi (also as a PDF).
-  Watch how it works : a 90-second animated video that explains the whole app (satellites, the daily decision, the Raspberry Pi,
+  Watch how it works : a 100-second animated video that explains the whole app (satellites, the daily decision, the Raspberry Pi, long-range radio to the fields,
                        the farmer app, honesty about estimates). Captions in English, Hindi and Gujarati; voice in English and Hindi.
                        Space = pause, arrows = previous / next scene.
   Run the demo : opens the TERRA-CORE AgriSat dashboard in your browser, from the pendrive. It works without internet

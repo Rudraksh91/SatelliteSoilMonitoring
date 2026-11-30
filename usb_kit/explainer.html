@@ -63,7 +63,7 @@
 </head>
 <body>
 <div id="play">
-  <p>TERRA-CORE AgriSat</p><h1>HOW IT WORKS</h1><p id="len">about 90 seconds · captions + voice</p>
+  <p>TERRA-CORE AgriSat</p><h1>HOW IT WORKS</h1><p id="len">about 100 seconds · captions + voice</p>
   <button id="go">▶ Play</button>
 </div>
 <div id="stage"><svg id="art" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Animated explanation of the TERRA-CORE AgriSat app"></svg></div>
@@ -86,7 +86,8 @@ const T = {
   "Every day it keeps a water account for the root zone: rain and irrigation put water in; the crop and the sun take it out.",
   "It runs that account 200 times with small differences, so every advice says how sure it is. Radar then checks the model and corrects it.",
   "Every morning a cloud job runs by itself and publishes today's decision. No computer to switch on, and no person needed.",
-  "A Raspberry Pi at the field receives the signed plan, opens one valve at a time, checks that water really flows, and shuts everything on any fault.",
+  "A Raspberry Pi controller receives the signed plan, opens one valve at a time, checks that water really flows, and shuts everything on any fault.",
+  "Fields can be kilometres away. A small radio at home talks to an ESP32 radio node at each valve over long-range LoRa signals. Every message is signed, and if the signal is lost the valve closes by itself within three minutes.",
   "Farmers draw their own field on a phone, choose the crop, and get advice in English, Hindi or Gujarati: how much water, and how sure.",
   "Everything starts in manual mode. Values are estimates until you measure them. Measure the flow, take a soil sample, log your irrigation, and confidence is earned.",
   "TERRA-CORE AgriSat. Satellite guided smart irrigation, built at CAET, NAU, Dediapada."],
@@ -97,7 +98,8 @@ const T = {
   "हर दिन यह जड़ क्षेत्र का पानी का हिसाब रखता है: बारिश और सिंचाई से पानी आता है, फसल और धूप उसे ले जाती है।",
   "यह हिसाब दो सौ बार थोड़े-थोड़े फ़र्क़ से चलाया जाता है, ताकि हर सलाह बताए कि वह कितनी पक्की है। फिर रडार मॉडल को जाँचकर सुधारता है।",
   "हर सुबह क्लाउड पर एक काम अपने आप चलता है और आज का फ़ैसला तैयार करता है। न कोई कंप्यूटर चालू करना, न किसी इंसान की ज़रूरत।",
-  "खेत पर लगा रास्पबेरी पाई हस्ताक्षरित योजना लेता है, एक बार में एक वाल्व खोलता है, जाँचता है कि पानी सच में बह रहा है, और किसी भी गड़बड़ी पर सब बंद कर देता है।",
+  "रास्पबेरी पाई कंट्रोलर हस्ताक्षरित योजना लेता है, एक बार में एक वाल्व खोलता है, जाँचता है कि पानी सच में बह रहा है, और किसी भी गड़बड़ी पर सब बंद कर देता है।",
+  "खेत किलोमीटर दूर हो सकते हैं। घर पर लगा छोटा रेडियो, हर वाल्व के पास लगे ईएसपी बत्तीस रेडियो नोड से लंबी दूरी के लोरा संकेतों पर बात करता है। हर संदेश पर हस्ताक्षर होता है, और संकेत टूटने पर वाल्व तीन मिनट के भीतर अपने आप बंद हो जाता है।",
   "किसान अपने फ़ोन पर अपना खेत बनाते हैं, फसल चुनते हैं, और अंग्रेज़ी, हिन्दी या गुजराती में सलाह पाते हैं: कितना पानी, और कितनी पक्की बात।",
   "सब कुछ मैनुअल मोड में शुरू होता है। जब तक आप नापते नहीं, मान अनुमान हैं। बहाव नापें, मिट्टी का नमूना लें, सिंचाई दर्ज करें, और भरोसा कमाया जाता है।",
   "टेरा-कोर एग्रीसैट। उपग्रह की मदद से स्मार्ट सिंचाई, सीएईटी, एनएयू, देडियापाड़ा में बना।"],
@@ -108,12 +110,13 @@ const T = {
   "દરરોજ તે મૂળ વિસ્તારનો પાણીનો હિસાબ રાખે છે: વરસાદ અને સિંચાઈથી પાણી આવે છે, પાક અને તડકો તેને લઈ જાય છે.",
   "આ હિસાબ તે બસો વાર થોડા થોડા ફેરફાર સાથે ચલાવે છે, જેથી દરેક સલાહ કહે કે તે કેટલી પાક્કી છે. પછી રડાર મોડેલને ચકાસીને સુધારે છે.",
   "દરરોજ સવારે ક્લાઉડ પર એક કામ જાતે ચાલે છે અને આજનો નિર્ણય તૈયાર કરે છે. કોઈ કમ્પ્યુટર ચાલુ કરવાનું નહીં, કોઈ માણસની જરૂર નહીં.",
-  "ખેતરે મૂકેલું રાસ્પબેરી પાઈ સહી કરેલી યોજના લે છે, એક સમયે એક વાલ્વ ખોલે છે, તપાસે છે કે પાણી ખરેખર વહે છે, અને કોઈ પણ ખામીમાં બધું બંધ કરી દે છે.",
+  "રાસ્પબેરી પાઈ કંટ્રોલર સહી કરેલી યોજના લે છે, એક સમયે એક વાલ્વ ખોલે છે, તપાસે છે કે પાણી ખરેખર વહે છે, અને કોઈ પણ ખામીમાં બધું બંધ કરી દે છે.",
+  "ખેતરો કિલોમીટર દૂર હોઈ શકે છે. ઘરે રાખેલો નાનો રેડિયો, દરેક વાલ્વ પાસેના ESP32 રેડિયો નોડ સાથે લાંબા અંતરના લોરા સંકેતોથી વાત કરે છે. દરેક સંદેશ પર સહી હોય છે, અને સંકેત તૂટે તો વાલ્વ ત્રણ મિનિટમાં જાતે બંધ થઈ જાય છે.",
   "ખેડૂતો પોતાના ફોન પર પોતાનું ખેતર દોરે છે, પાક પસંદ કરે છે, અને અંગ્રેજી, હિન્દી કે ગુજરાતીમાં સલાહ મેળવે છે: કેટલું પાણી, અને કેટલી પાક્કી વાત.",
   "બધું મેન્યુઅલ મોડમાં શરૂ થાય છે. તમે માપો નહીં ત્યાં સુધી મૂલ્યો અંદાજ છે. વહેણ માપો, માટીનો નમૂનો લો, સિંચાઈ નોંધો, અને ભરોસો કમાવાય છે.",
   "ટેરા-કોર એગ્રીસેટ. ઉપગ્રહની મદદથી સ્માર્ટ સિંચાઈ, સીએઈટી, એનએયુ, દેડિયાપાડામાં બનાવેલું."]
 };
-const BASE = [9, 9, 9, 9, 10, 8, 10, 10, 10, 6];            // seconds per scene if no narration length is known (longer narration stretches a scene)
+const BASE = [9, 9, 9, 9, 10, 8, 10, 11, 10, 10, 6];            // seconds per scene if no narration length is known (longer narration stretches a scene)
 let rnd = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(11);
 const E = (tag, attrs, kids) => `<${tag} ${Object.entries(attrs || {}).map(([k, v]) => `${k}="${v}"`).join(' ')}>${kids || ''}</${tag}>`;
 const d = s => `data-d="${s}"`;                            // turned into the --d CSS variable after the scene is inserted
@@ -205,7 +208,7 @@ const SCENES = [
  /* 7 · the Raspberry Pi */
  () => `
   <g class="rise" ${d(.2)} transform="translate(140 250)"><rect width="250" height="170" rx="14" fill="#1b6a3a" stroke="#5de39a" stroke-width="3"/><rect x="90" y="50" width="70" height="70" rx="6" fill="#222"/><rect x="190" y="20" width="44" height="30" fill="#aaa"/><rect x="190" y="60" width="44" height="30" fill="#aaa"/><circle cx="30" cy="140" r="7" fill="#ff7a7a" class="pulse"/><circle cx="52" cy="140" r="7" fill="#5de39a" class="pulse"/></g>
-  <text class="lab rise" ${d(.6)} x="265" y="470" text-anchor="middle">Raspberry Pi</text><text class="lab sm rise" ${d(.8)} x="265" y="498" text-anchor="middle">at the field</text>
+  <text class="lab rise" ${d(.6)} x="265" y="470" text-anchor="middle">Raspberry Pi</text><text class="lab sm rise" ${d(.8)} x="265" y="498" text-anchor="middle">the controller</text>
   <g class="pop" ${d(1.2)} transform="translate(265 190)"><rect x="-80" y="-34" width="160" height="44" rx="22" fill="#10261a" stroke="#ffd479"/><text x="0" y="-5" text-anchor="middle" class="lab sm" style="fill:#ffd479">🔒 signed plan</text></g>
   ${[0, 1, 2].map(i => `<g><path d="M390 ${290 + i * 52} H 640" stroke="#27402f" stroke-width="12" fill="none"/>
      <path class="win" d="M390 ${290 + i * 52} H 640" stroke="#3aa0ff" stroke-width="6" fill="none" stroke-dasharray="14 10" style="--d:${(2.2 + i * 2.4).toFixed(1)}s"/>
@@ -215,7 +218,40 @@ const SCENES = [
   <g class="pop" ${d(3.4)} transform="translate(980 260)"><path d="M0 -70 L70 -40 V30 Q70 80 0 104 Q-70 80 -70 30 V-40Z" fill="#10261a" stroke="#5de39a" stroke-width="4"/><path d="M-26 8 l20 22 l38 -48" stroke="#5de39a" stroke-width="10" fill="none" stroke-linecap="round" class="draw"/></g>
   <text class="lab rise" ${d(3.8)} x="980" y="410" text-anchor="middle">Checks water really flows</text><text class="lab sm rise" ${d(4.2)} x="980" y="440" text-anchor="middle">closes everything on any fault</text>`,
 
- /* 8 · the farmer app on a phone */
+ /* 8 · long range: Pi + radio at home, ESP32 LoRa nodes in the fields */
+ () => `
+  <style>
+    .wave { transform-box:fill-box; transform-origin:center; animation:wave 2.6s ease-out infinite; }
+    @keyframes wave { from { scale:.25; opacity:.9; } to { scale:3.4; opacity:0; } }
+    @keyframes pk1 { 0% { translate:0 0; opacity:0; } 10% { opacity:1; } 90% { opacity:1; } 100% { translate:666px 1px; opacity:0; } }
+    @keyframes pk2 { 0% { translate:0 0; opacity:0; } 10% { opacity:1; } 90% { opacity:1; } 100% { translate:666px 171px; opacity:0; } }
+    @keyframes pk3 { 0% { translate:0 0; opacity:0; } 10% { opacity:1; } 90% { opacity:1; } 100% { translate:666px 341px; opacity:0; } }
+    .pk { animation-duration:2.8s; animation-iteration-count:infinite; animation-timing-function:linear; }
+    @keyframes vclose { to { fill:#ff7a7a; } }
+    @keyframes cut { from { opacity:0; scale:.3; } to { opacity:1; scale:1; } }
+  </style>
+  <g class="fade" ${d(.1)}>
+    <path d="M70 330 L190 250 L310 330 Z" fill="#17301f" stroke="#5de39a" stroke-width="3"/><rect x="95" y="330" width="190" height="110" fill="#10261a" stroke="#5de39a" stroke-width="3"/>
+    <rect x="120" y="360" width="140" height="56" rx="8" fill="#1f8a50"/><text x="190" y="385" text-anchor="middle" font-size="14" fill="#fff" font-weight="700">Raspberry Pi</text><text x="190" y="404" text-anchor="middle" font-size="12" fill="#e6f2ea">+ LoRa modem</text>
+  </g>
+  <text class="lab rise" ${d(.5)} x="190" y="480" text-anchor="middle">Home / office</text><text class="lab sm rise" ${d(.7)} x="190" y="506" text-anchor="middle">power + internet</text>
+  <g class="fade" ${d(.8)}><line x1="190" y1="250" x2="190" y2="140" stroke="#cfe6ff" stroke-width="4"/><circle cx="190" cy="136" r="7" fill="#9fd6ff"/>
+    <circle class="wave" cx="190" cy="136" r="26" fill="none" stroke="#9fd6ff" stroke-width="3" style="animation-delay:.2s"/><circle class="wave" cx="190" cy="136" r="26" fill="none" stroke="#9fd6ff" stroke-width="3" style="animation-delay:1.2s"/><circle class="wave" cx="190" cy="136" r="26" fill="none" stroke="#9fd6ff" stroke-width="3" style="animation-delay:2.2s"/></g>
+  ${[0, 1, 2].map(i => { const y = [150, 320, 490][i]; return `
+  <g class="rise" ${d((1 + i * .3).toFixed(1))}><rect x="900" y="${y - 20}" width="300" height="130" rx="12" fill="#17301f" stroke="#2f9d62" stroke-width="2"/>
+    ${[0, 1, 2, 3, 4].map(k => `<line x1="${925 + k * 24}" y1="${y + 95}" x2="${925 + k * 24}" y2="${y + 62}" stroke="#37b86d" stroke-width="5" stroke-linecap="round"/>`).join('')}
+    <rect x="1040" y="${y - 6}" width="84" height="38" rx="6" fill="#1f8a50"/><text x="1082" y="${y + 18}" text-anchor="middle" font-size="12" fill="#fff" font-weight="700">ESP32 node ${i + 1}</text>
+    <line x1="1060" y1="${y - 6}" x2="1060" y2="${y - 30}" stroke="#cfe6ff" stroke-width="3"/>
+    <circle ${i == 2 ? 'class="v3"' : ''} cx="1160" cy="${y + 13}" r="15" fill="#5de39a" stroke="#fff" stroke-width="2" ${i == 2 ? 'style="animation:vclose .8s 8.2s forwards"' : ''}/><text x="1160" y="${y + 52}" text-anchor="middle" font-size="12" fill="#cfe6ff">valve ${i + 1}</text></g>`; }).join('')}
+  ${[[150, 'pk1'], [320, 'pk2'], [490, 'pk3']].map(([y, k], i) => `<path class="fade" ${d((1.6 + i * .2).toFixed(1))} d="M200 136 L900 ${y - 14}" stroke="#ffd479" stroke-width="2.5" stroke-dasharray="8 8" fill="none" opacity=".6"/>`).join('')}
+  ${[['pk1', 0], ['pk2', .9], ['pk3', 1.8]].map(([k, dl], i) => i < 2 || true ? `<g class="pk fade" style="animation:${k} 2.8s ${(2.2 + dl).toFixed(1)}s linear infinite"><rect x="206" y="124" width="56" height="22" rx="11" fill="#ffd479"/><text x="234" y="140" text-anchor="middle" font-size="12" fill="#3a2a00" font-weight="700">🔒 open</text></g>` : '').join('')}
+  <text class="lab rise" ${d(1.8)} x="560" y="104" text-anchor="middle" style="fill:#ffd479">LoRa radio · kilometres, line of sight</text>
+  <text class="lab sm rise" ${d(2.2)} x="560" y="130" text-anchor="middle">every message is signed</text>
+  <g class="pop" ${d(7.6)} transform="translate(560 311)"><circle r="34" fill="#2a1010" stroke="#ff7a7a" stroke-width="4"/><path d="M-16 -16 L16 16 M16 -16 L-16 16" stroke="#ff7a7a" stroke-width="7" stroke-linecap="round"/></g>
+  <text class="lab rise" ${d(8)} x="560" y="392" text-anchor="middle" style="fill:#ff9a9a">signal lost for 3 minutes</text>
+  <text class="lab rise" ${d(8.4)} x="560" y="426" text-anchor="middle" style="fill:#5de39a">→ the node closes its valve by itself</text>`,
+
+ /* 9 · the farmer app on a phone */
  () => `
   <g class="rise" ${d(.1)} transform="translate(420 40)"><rect width="440" height="640" rx="44" fill="#0b1510" stroke="#5de39a" stroke-width="4"/><rect x="18" y="30" width="404" height="580" rx="26" fill="#07110c"/>
     <rect x="30" y="44" width="380" height="250" rx="16" fill="#12261b"/>
@@ -229,7 +265,7 @@ const SCENES = [
   ${['English', 'हिन्दी', 'ગુજરાતી'].map((t, i) => `<g class="pop" ${d((4.8 + i * .4).toFixed(1))}><rect x="940" y="${230 + i * 76}" width="220" height="56" rx="28" fill="#10261a" stroke="#5de39a"/><text x="1050" y="${266 + i * 76}" text-anchor="middle" class="lab">${t}</text></g>`).join('')}
   <text class="lab sm fade" ${d(5.6)} x="1050" y="480" text-anchor="middle">advice in your language</text>`,
 
- /* 9 · honesty + earned confidence */
+ /* 10 · honesty + earned confidence */
  () => `
   <text class="lab rise" ${d(.1)} x="640" y="110" text-anchor="middle" style="font-size:30px">Estimates today. Earned confidence tomorrow.</text>
   ${['Measure each valve\'s flow', 'Take one soil sample', 'Log your irrigation', 'Confirm the crop'].map((t, i) => `<g class="rise" ${d((.8 + i * .9).toFixed(1))}><rect x="120" y="${190 + i * 100}" width="560" height="72" rx="14" fill="#0f2217" stroke="#2f9d62"/><text x="240" y="${236 + i * 100}" class="lab">${t}</text>
@@ -241,7 +277,7 @@ const SCENES = [
   <text class="lab sm rise" ${d(4.8)} x="400" y="640" text-anchor="middle" style="fill:#ffd479">Starts in manual mode · valve closed until you say so</text>
   <style>@keyframes needle { to { transform:rotate(62deg); } }</style>`,
 
- /* 10 · title */
+ /* 11 · title */
  () => `
   <g class="pop" ${d(.2)}><image href="icons/icon-192.png" x="540" y="120" width="200" height="200" style="filter:drop-shadow(0 0 40px rgba(93,227,154,.5))"/></g>
   <text class="mono fade" ${d(.8)} x="640" y="420" text-anchor="middle" style="font-size:96px;font-weight:800;fill:#5de39a;letter-spacing:.06em;filter:drop-shadow(0 0 26px rgba(93,227,154,.55))">TERRA-CORE</text>

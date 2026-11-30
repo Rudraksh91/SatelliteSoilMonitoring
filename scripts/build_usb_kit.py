@@ -127,7 +127,7 @@ def make_demo(demo):
 
 
 VOICES = {"en": "Tara", "hi": "Lekha"}            # macOS voices (Indian English, Hindi); there is no Gujarati voice, Gujarati has captions only
-SPOKEN = [("TERRA-CORE", "Terra Core"), ("AgriSat", "Agri Sat"), ("CAET, NAU, Dediapada", "C A E T, N A U, Dediapada"), ("Wi-Fi", "Wi Fi")]
+SPOKEN = [("ESP32", "E S P thirty two"), ("LoRa", "Lora"), ("TERRA-CORE", "Terra Core"), ("AgriSat", "Agri Sat"), ("CAET, NAU, Dediapada", "C A E T, N A U, Dediapada"), ("Wi-Fi", "Wi Fi")]
 
 
 def explainer_texts(html):
