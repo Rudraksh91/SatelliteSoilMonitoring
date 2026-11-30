@@ -115,6 +115,26 @@ check('a missing top layer is skipped (not averaged in as 0)', partial.clay > 0.
   check('hours for 25 mm on 1 ha with a 5,000 L/h pump = 25 x 10,000 / 0.88 / 5,000', Math.abs(C.pumpHoursFor(25, 10000, 5000, 0.88) - 56.82) < 0.05 && C.pumpHoursFor(25, 10000, null) === null);
 }
 
+// ── uncertainty ensemble ──
+{
+  const wx = (rain, et0 = 5) => { const w = { time: [], rain: [], et0: [] }; for (let i = 0; i < 30; i++) { w.time.push(C.addDays('2026-11-01', i)); w.rain.push(rain); w.et0.push(et0); } return w; };
+  const base = { today: '2026-11-20', ndvi: [{ date: '2026-11-10', ndvi: 0.6 }], start: { date: '2026-11-01', depletion_mm: 0 }, areaM2: 10000, flowLph: 20000 };
+  const dry = C.advise(Object.assign({ weather: wx(0) }, base)), u = dry.uncertainty;
+  check('ensemble: 200 members and a probability for every advice', u.n === 200 && u.pIrrigate >= 0 && u.pIrrigate <= 1);
+  check('ensemble: 19 dry days -> nearly sure the field needs water (HIGH)', u.pIrrigate > 0.9 && u.confidence === 'HIGH' && dry.decision === 'IRRIGATE');
+  check('ensemble: litres range is ordered p10 <= p50 <= p90', u.litres.p10 <= u.litres.p50 && u.litres.p50 <= u.litres.p90);
+  const wet = C.advise(Object.assign({ weather: wx(0, 0.5) }, base));   // cool, low-demand spell
+  check('ensemble: a well-watered field -> nearly sure it does NOT need water', wet.uncertainty.pIrrigate < 0.1 && wet.decision === 'OK');
+  const again = C.advise(Object.assign({ weather: wx(0) }, base)).uncertainty;
+  check('ensemble: deterministic (same inputs, same numbers)', again.pIrrigate === u.pIrrigate && again.drMm.p50 === u.drMm.p50);
+  const day = (n) => Object.assign({ weather: wx(0) }, base, { today: C.addDays('2026-11-01', n) });
+  let mid = null; for (let d = 3; d < 15; d++) { const x = C.advise(day(d)).uncertainty; if (x.pIrrigate > 0.3 && x.pIrrigate < 0.7) { mid = { d, x }; break; } }
+  check('ensemble: somewhere during the dry spell the model is honestly undecided (not HIGH)', mid && mid.x.confidence !== 'HIGH');
+  const meas = C.advise(Object.assign(day(mid.d), { soilMeasured: true, cropConfirmed: true })).uncertainty;
+  check('ensemble: measured soil + confirmed crop narrows the range', (meas.drMm.p90 - meas.drMm.p10) < (mid.x.drMm.p90 - mid.x.drMm.p10));
+  check('ensemble: confidence labels', [0.95, 0.8, 0.6].map(C.confidenceLevel).join() === 'HIGH,MEDIUM,LOW');
+}
+
 // ── soil backup: OpenLandMap copy of SoilGrids, and the "ask the main service, fall back after 6 s" logic ──
 {
   const o = C.soilFromOlm({ sand: { 0: 31, 10: 31, 30: 30 }, clay: { 0: 38, 10: 38, 30: 40 }, soc: { 0: 2, 10: 2, 30: 1 } }, 0.4);

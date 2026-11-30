@@ -445,6 +445,47 @@
     const k = ks(drPrev, taw, p), etc = et0 * kc * k;
     return { dr: Math.min(Math.max(drPrev + etc - effRain(rain) - irrig, 0), taw), etc, ks: k };
   }
+  // ───────────────────────── uncertainty ensemble (same idea as scripts/uncertainty.py) ─────────────────────────
+  // 200 copies of the water balance, each with a slightly different but plausible soil / crop / weather error. The spread of the
+  // copies gives a probability, a range and a confidence level instead of one falsely precise number. Deterministic (seeded).
+  const UNC_N = 200;
+  const UNC_SD_EST = { fc: 0.04, wp: 0.03, zr: 0.20, p: 0.08, kc: 0.10, et0: 0.08, rain: 0.15 };
+  const UNC_SD_MEAS = { fc: 0.01, wp: 0.008, zr: 0.08, p: 0.04, kc: 0.05, et0: 0.08, rain: 0.15 };
+  function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function gaussOf(rng) { return function () { let u = 0; while (!u) u = rng(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rng()); }; }
+  const clampN = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+  function uncInit(soil, crop, startMm, initSd, soilMeasured, cropConfirmed) {
+    const sd = Object.assign({}, UNC_SD_EST);
+    if (soilMeasured) Object.assign(sd, { fc: UNC_SD_MEAS.fc, wp: UNC_SD_MEAS.wp, zr: UNC_SD_MEAS.zr });
+    if (cropConfirmed) Object.assign(sd, { p: UNC_SD_MEAS.p, kc: UNC_SD_MEAS.kc });
+    const out = [];
+    for (let i = 0; i < UNC_N; i++) {
+      const g = gaussOf(mulberry32(1000003 * (i + 1))), g0 = gaussOf(mulberry32(7919 * (i + 3)));
+      const fc = clampN(soil.theta_fc + g() * sd.fc, 0.10, 0.55);
+      const wp = clampN(soil.theta_wp + g() * sd.wp, 0.03, fc - 0.04);
+      const zr = clampN(crop.root_depth_m * Math.max(0.2, 1 + g() * sd.zr), 0.15, 1.5);
+      const p = clampN(crop.p + g() * sd.p, 0.20, 0.70);
+      const m = { taw: tawMm(fc, wp, zr), p, kc: Math.max(0.5, 1 + g() * sd.kc), et0: Math.max(0.5, 1 + g() * sd.et0), rain: Math.max(0.3, 1 + g() * sd.rain) };
+      m.dr = clampN(startMm + g0() * initSd * m.taw, 0, m.taw);
+      out.push(m);
+    }
+    return out;
+  }
+  function uncStep(members, et0, kc, rain, farmerRain, irrig) {
+    for (const m of members) m.dr = step(m.dr, et0 * m.et0, Math.min(kc * m.kc, 1.3), farmerRain ? rain : rain * m.rain, irrig, m.taw, m.p).dr;
+  }
+  function pctile(sorted, q) { if (!sorted.length) return null; const pos = (sorted.length - 1) * q, lo = Math.floor(pos), hi = Math.min(lo + 1, sorted.length - 1); return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo); }
+  function confidenceLevel(p) { const a = Math.max(p, 1 - p); return a >= 0.90 ? 'HIGH' : a >= 0.75 ? 'MEDIUM' : 'LOW'; }
+  function uncSummary(members, fwd, eff, areaM2, flowLph) {
+    const need = members.filter(m => !(fwd > 10) && m.dr >= m.p * m.taw);
+    const p = need.length / members.length;
+    const dr = members.map(m => m.dr).sort((a, b) => a - b);
+    const lit = areaM2 ? need.map(m => m.dr / eff * areaM2).sort((a, b) => a - b) : [];
+    const hrs = flowLph && lit.length ? lit.map(l => l / flowLph) : [];
+    const q = (arr) => arr.length ? { p10: pctile(arr, 0.1), p50: pctile(arr, 0.5), p90: pctile(arr, 0.9) } : null;
+    return { n: members.length, pIrrigate: p, confidence: confidenceLevel(p), drMm: q(dr), litres: q(lit), hours: q(hrs) };
+  }
+
   const canopy = (n, s, f) => Math.min(1, Math.max(0, (n - s) / (f - s)));
   const kcFromNdvi = (n, c) => c.kcb_min + (c.kcb_max - c.kcb_min) * canopy(n, c.ndvi_soil, c.ndvi_full);
   function interpNdvi(series, day) {        // series: [{date:'YYYY-MM-DD', ndvi}] ; returns {ndvi, age}
@@ -572,6 +613,8 @@
     const start = a.start && a.start.date >= a.weather.time[0] ? a.start : { date: a.weather.time[0], depletion_mm: 0, assumed: true };
     // Starting depletion: fracRaw = multiple of RAW (farmer's soil check: wet .1, moist .5, dry 1.2), frac = share of TAW, else mm
     const startMm = start.fracRaw != null ? start.fracRaw * raw : start.frac != null ? start.frac * taw : (start.depletion_mm || 0);
+    const initSd = start.assumed ? 0.15 : (start.fracRaw != null || start.frac != null ? 0.08 : 0.10);
+    const ens = uncInit(soil, crop, startMm, initSd, !!a.soilMeasured, !!a.cropConfirmed);
     let dr = Math.min(taw, startMm), lastKc = null, stale = false, lastNdvi = null, age = null, rows = [];
     const evSum = (day, type) => (a.events || []).filter(e => e.date === day && e.type === type).reduce((s, e) => s + e.value, 0);
     const yesterday = addDays(a.today, -1);
@@ -586,6 +629,7 @@
       let rain = a.weather.rain[i] || 0; const farmerRain = evSum(day, 'rain_mm'); if (farmerRain > 0) rain = farmerRain;   // local report beats the grid
       const irrig = evSum(day, 'irrigation_mm');
       const r = step(dr, a.weather.et0[i] || 0, kc, rain, irrig, taw, p); dr = r.dr;
+      uncStep(ens, a.weather.et0[i] || 0, kc, rain, farmerRain > 0, irrig);
       lastKc = kc; lastNdvi = nd.ndvi; age = nd.age; rows.push({ date: day, dr, rain, et0: a.weather.et0[i] });
     }
     if (lastKc == null) {                               // nothing balanced yet (start is today): still report today's Kc / NDVI
@@ -604,12 +648,13 @@
     // days until the comfortable limit is reached at today's use
     const useMm = Math.max(0.1, (lastKc == null ? crop.kc_fallback : lastKc) * (a.weather.et0[idx[a.today]] || a.weather.et0[idx[yesterday]] || 4));
     const daysLeft = decision === 'OK' ? Math.max(0, (raw - dr) / useMm) : 0;
-    return { decision, reason, reasonKey, rp, dr, taw, raw, pct: 100 * dr / taw, grossMm, litres, hours, daysLeft, kc: lastKc, ndvi: lastNdvi, ndviAge: age, ndviStale: stale,
+    const uncertainty = uncSummary(ens, fwd, eff, areaM2, a.flowLph);
+    return { uncertainty, decision, reason, reasonKey, rp, dr, taw, raw, pct: 100 * dr / taw, grossMm, litres, hours, daysLeft, kc: lastKc, ndvi: lastNdvi, ndviAge: age, ndviStale: stale,
              forecastRain2d: fwd, soil, startAssumed: !!start.assumed, needsSetup: !!start.assumed, rows };
   }
 
   return { centroid, bbox, polygonAreaM2, squareFromArea, pointInPolygon, distToEdges, utmZone, toUTM, farmPixels,
            fromUTM, searchScenes, sceneNdvi, ndviSeries, saxtonRawls, depthWeighted, soilFromSoilGrids, fetchSoil, soilFromOlm, fetchSoilOlm, fetchSoilAny, olmLayersFor,
-           tawMm, ks, effRain, step, kcFromNdvi, interpNdvi, advise, addDays, DEFAULT_CROP, CROPS, CROP_CATS, cropParams, pumpFlowLph, pumpHoursFor, indexTrend, ndmiAnomaly, NDVI_SATURATED, stageKc,
+           tawMm, ks, effRain, step, kcFromNdvi, interpNdvi, advise, addDays, DEFAULT_CROP, CROPS, CROP_CATS, cropParams, pumpFlowLph, pumpHoursFor, indexTrend, ndmiAnomaly, NDVI_SATURATED, stageKc, uncInit, uncStep, uncSummary, confidenceLevel, UNC_N,
            searchRadar, sceneRadar, radarSeries, radarTrend, radarBridge, radarRvi, toDb, radarNoiseDb, resetRadarToken, RADAR_BRIDGE_DAYS };
 });

@@ -127,3 +127,7 @@ part = lambda lat, lng: {"sand": {"0-5cm": None, "5-15cm": 296, "15-30cm": 300, 
 ep = SE.estimate(21.6, 73.6, 0.40, fetch=part)
 check("a missing top layer is skipped (clay stays ~0.38-0.42)", 0.37 < ep["clay"] < 0.42)
 print(f"\n{n} checks passed (incl. soil estimate)")
+
+# the uncertainty ensemble tests run in CI together with the model tests
+import runpy
+runpy.run_path(str(Path(__file__).resolve().parent / "test_uncertainty.py"), run_name="__main__")

@@ -3368,13 +3368,15 @@ function evaluateFieldAction(vwc,fieldKey){
   const cz=centralFresh()?centralZone(fieldKey):null;
   if(cz){   // decision computed centrally (daily job)
     const est=window._central.calibrated?'':' · ESTIMATE';
+    const un=cz.uncertainty;   // 200-run ensemble from the daily job: how sure is the model?
+    const sure=un?' · '+Math.round(100*(cz.decision==='IRRIGATE'?un.p_irrigate:1-un.p_irrigate))+'% SURE':'';
     if(cz.decision==='IRRIGATE'&&cz.run_minutes)
-      return {label:'IRRIGATE TODAY · '+Math.round(cz.run_minutes)+' min · '+vwc.toFixed(1)+'%'+est,cls:'bg-secondary/20 border-secondary/40 text-secondary',spanCols:3.2};
+      return {label:'IRRIGATE TODAY · '+Math.round(cz.run_minutes)+' min · '+vwc.toFixed(1)+'%'+est+sure,cls:'bg-secondary/20 border-secondary/40 text-secondary',spanCols:3.2};
     if(cz.decision==='IRRIGATE')
       return {label:'IRRIGATION DUE · NO RUN TIME (set zone area/flow)',cls:'bg-white/5 border-white/10 text-on-surface-variant/60',spanCols:3.4};
     if(cz.decision==='SKIP_RAIN')
       return {label:'SKIP · RAIN FORECAST · '+vwc.toFixed(1)+'%',cls:'bg-secondary-container/10 border-secondary-container/30 text-secondary-container',spanCols:3};
-    return {label:'MONITORING · '+vwc.toFixed(1)+'%'+est,cls:'bg-white/5 border-white/10 text-on-surface-variant/60',spanCols:2.2};
+    return {label:'MONITORING · '+vwc.toFixed(1)+'%'+est+sure,cls:'bg-white/5 border-white/10 text-on-surface-variant/60',spanCols:2.2};
   }
   if(rainGuardActive())
     return {label:'RAIN GUARD HOLD',cls:'bg-secondary-container/10 border-secondary-container/30 text-secondary-container',spanCols:4};

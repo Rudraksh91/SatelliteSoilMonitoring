@@ -20,6 +20,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import agrisat_model as M
 import soil_estimate
+import uncertainty as U
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = Path(os.environ.get("AGRISAT_DATA_DIR", ROOT / "data"))
@@ -257,6 +258,15 @@ def run(cfg, state, weather, ndvi_series, events, today):
                       "were not balanced (job did not run). Check the soil with a sample and set config.start.")
         start = first_available
 
+    # uncertainty ensemble: the same balance run 200 times with plausible input errors (see scripts/uncertainty.py)
+    soil_cal, crop_conf = bool(soil.get("calibrated")), bool(crop.get("confirmed"))
+    sd = U.priors(soil_cal, crop_conf)
+    base = {"theta_fc": soil["theta_fc"], "theta_wp": soil["theta_wp"], "root_depth_m": soil["root_depth_m"], "p": p}
+    init_sd = U.INIT_SD["no_anchor"] if anchor_missing else (U.INIT_SD["anchored"] if soil_cal else U.INIT_SD["default"])
+    saved = (state.get("ensemble") or {}).get("dr", {})
+    ens = {z["id"]: (saved[str(z["id"])] if len(saved.get(str(z["id"]), [])) == U.N_MEMBERS
+                     else U.init_members(dr[z["id"]], base, sd, init_sd)) for z in zones}
+
     day, last_kc, last_ndvi, last_stale = start, None, None, False
     while day <= yesterday:
         w = weather.get(day)
@@ -272,6 +282,8 @@ def run(cfg, state, weather, ndvi_series, events, today):
             depth = M.irrigation_depth_from_minutes(mins, irr["efficiency"], *fl) if (mins and fl) else 0.0
             dr[zid], etc, ks, _ = M.update_depletion(dr[zid], w["et0"], kc, rain, depth, taw, p,
                                                      irr["effective_rain"]["min_mm"], irr["effective_rain"]["fraction"])
+            ens[zid] = U.step(ens[zid], base, sd, w["et0"], kc, rain, depth,
+                              irr["effective_rain"]["min_mm"], irr["effective_rain"]["fraction"])
             rows.append({"date": day.isoformat(), "zone": zid, "rain_mm": round(rain, 2), "et0_mm": round(w["et0"], 2),
                          "ndvi_raw": round(series[day], 4) if day in series else "",
                          "ndvi_interp": round(ndvi, 4) if ndvi is not None else "", "ndvi_stale": int(stale),
@@ -324,15 +336,21 @@ def run(cfg, state, weather, ndvi_series, events, today):
                     decision, reason = "NO_RUN", reason + f" — run under {irr['min_run_min']} min, carried over"
         if minutes:
             sequence.append(zid); runs[str(zid)] = round(minutes, 1)
+        unc = U.summarize(ens[zid], base, sd, stress, fwd, irr["rain_skip_mm"], irr["stress_trigger_fraction_of_raw"],
+                          irr["efficiency"], fl, irr["max_run_min"], irr["min_run_min"], decision)
         dec_zones.append({"id": zid, "name": z["name"], "dr_mm": round(d_mm, 2), "raw_mm": round(raw, 1),
                           "taw_mm": round(taw, 1), "dr_pct": round(100 * d_mm / taw, 1),
                           "decision": decision, "reason": reason,
-                          "run_minutes": None if minutes is None else round(minutes, 1)})
+                          "run_minutes": None if minutes is None else round(minutes, 1),
+                          "uncertainty": unc})
         for r in reversed(rows):
             if r["zone"] == zid and "decision" not in r:
                 r.update(stress_flag=int(stress), decision_for=today.isoformat(), decision=decision,
                          reason=reason, run_min="" if minutes is None else round(minutes, 1), note="")
                 break
+    # farm-level sentence: describe the LEAST certain zone (that is the one the farmer should be careful about)
+    least = min((z["uncertainty"] for z in dec_zones), key=lambda u: max(u["p_irrigate"], 1 - u["p_irrigate"]), default=None)
+    farm_unc = U.explain(least["confidence"], least["p_irrigate"], soil_cal, crop_conf) if least else None
     now = datetime.now(timezone.utc)
     decision_doc = {
         "generated_at": now.isoformat(timespec="seconds"), "valid_until": (now + timedelta(hours=48)).isoformat(timespec="seconds"),
@@ -343,12 +361,15 @@ def run(cfg, state, weather, ndvi_series, events, today):
         "limits": {"min_run_min": irr["min_run_min"], "max_run_min": irr["max_run_min"], "max_daily_min": irr["max_daily_min"]},
         "soil": {"theta_fc": soil["theta_fc"], "theta_wp": soil["theta_wp"], "root_depth_m": soil["root_depth_m"], "p": p,
                  "source": soil.get("source", "config")},
+        "uncertainty": {"members": U.N_MEMBERS, "soil_measured": soil_cal, "crop_confirmed": crop_conf,
+                        "assumed_error_1sigma": sd, "summary": farm_unc},
         "zones": dec_zones, "sequence": sequence}
     new_state = {"updated": now.isoformat(timespec="seconds"), "date": balanced_to.isoformat(),
                  "dr": {str(k): round(v, 3) for k, v in dr.items()},
                  "ndvi_series": {d.isoformat(): round(v, 4) for d, v in sorted(series.items())},
                  "last_scene_date": max(clean_dates).isoformat() if clean_dates else None,
-                 "ndvi_stale": bool(last_stale), "last_decision": {"date": today.isoformat(), "runs": runs}}
+                 "ndvi_stale": bool(last_stale), "last_decision": {"date": today.isoformat(), "runs": runs},
+                 "ensemble": {"n": U.N_MEMBERS, "dr": {str(k): v for k, v in ens.items()}}}
     if state.get("soil_estimate"):
         new_state["soil_estimate"] = state["soil_estimate"]
     return new_state, decision_doc, rows, alerts
