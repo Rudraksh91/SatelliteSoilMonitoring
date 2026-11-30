@@ -135,6 +135,41 @@ check('a missing top layer is skipped (not averaged in as 0)', partial.clay > 0.
   check('ensemble: confidence labels', [0.95, 0.8, 0.6].map(C.confidenceLevel).join() === 'HIGH,MEDIUM,LOW');
 }
 
+// ── radar check (port of scripts/assimilate.py) ──
+{
+  const soil = { theta_fc: 0.371, theta_wp: 0.239 }, crop = Object.assign({}, C.DEFAULT_CROP);
+  const params = C.uncParams(soil, crop, false, false);
+  let seed = 5; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const forcing = []; for (let k = 0; k < 260; k++) forcing.push({ date: C.addDays('2026-01-01', k), et0: 5 + (rnd() * 2 - 1), kc: 0.8, rain: Math.floor(k / 20) % 2 === 0 ? [0, 0, 0, 0, 0, 0, 12, 25, 40][Math.floor(rnd() * 9)] : 0, irr: 0 });
+  const radarFrom = (j, noise) => { const tr = C.replayEnsemble(forcing, [params[j]], 0.5, 0.25, null).traj[0], out = [];
+    for (let k = 0; k < 260; k += 6) { const v = -12 + 6 * tr.get(forcing[k].date) + (rnd() * 2 - 1) * noise * 1.7; out.push({ date: forcing[k].date, vvDb: v + 1, vhDb: v - 1 }); } return out; };
+  check('radar: a flat series cannot be standardised', C.zscores([-10, -10, -10, -10]) === null);
+  const order = params.map((p, i) => i).sort((a, b) => params[a].taw - params[b].taw), priorTaw = params.reduce((s, p) => s + p.taw, 0) / params.length;
+  for (const [name, j] of [['small', order[0]], ['large', order[order.length - 1]]]) {
+    const r = C.assimilateRadar(forcing, params, radarFrom(j, 0.4), 'auto', null).report;
+    check('radar: truth with ' + name + ' soil water capacity -> posterior moves toward it and narrows',
+      Math.abs(r.tawMm.posterior[0] - params[j].taw) < Math.abs(priorTaw - params[j].taw) - 3 && r.tawMm.posterior[1] < r.tawMm.prior[1]);
+  }
+  const ok = C.assimilateRadar(forcing, params, radarFrom(order[100], 0.4), 'auto', null);
+  check('radar: a series that follows the model validates on unseen passes and becomes ACTIVE', ok.status === 'active' && ok.report.validated && ok.report.validation.tests >= 5);
+  check('radar: weights are a probability distribution and ESS never drops below 20', Math.abs(ok.weights.reduce((s, x) => s + x, 0) - 1) < 1e-9 && ok.report.ess >= 19.9);
+  const noise = []; for (let k = 0; k < 260; k += 6) noise.push({ date: forcing[k].date, vvDb: -10 + (rnd() * 2 - 1) * 1.7, vhDb: -16 + (rnd() * 2 - 1) * 1.7 });
+  check('radar: pure noise never becomes ACTIVE', C.assimilateRadar(forcing, params, noise, 'auto', null).status !== 'active');
+  check('radar: too few passes -> only collecting, no weights', (r => r.status === 'collecting' && r.weights === null)(C.assimilateRadar(forcing, params, radarFrom(order[100], 0.4).slice(0, 5), 'auto', null)));
+  check('radar: mode off / shadow', C.assimilateRadar(forcing, params, radarFrom(order[100], 0.4), 'off', null).status === 'off' && C.assimilateRadar(forcing, params, radarFrom(order[100], 0.4), 'shadow', null).status === 'shadow');
+  // through advise()
+  const days = []; for (let k = 0; k < 330; k++) days.push(C.addDays('2026-01-01', k));
+  const hist = { time: days, rain: days.map((d, k) => forcing[k] ? forcing[k].rain : 0), et0: days.map((d, k) => forcing[k] ? forcing[k].et0 : 5) };
+  const today = C.addDays('2026-01-01', 329), recent = { time: days.slice(-20), rain: hist.rain.slice(-20), et0: hist.et0.slice(-20) };
+  const base = { today, weather: recent, ndvi: [{ date: C.addDays(today, -5), ndvi: 0.5 }], start: { date: C.addDays(today, -15), depletion_mm: 0 }, areaM2: 5000, flowLph: 10000, crop };
+  const plain = C.advise(base);
+  const deep = C.advise(Object.assign({ deep: { radar: radarFrom(order[100], 0.4), weather: hist, windowDays: 300, mode: 'auto' } }, base));
+  check('radar: advise() without radar data is unchanged and has no radar block', plain.radar === null);
+  check('radar: advise() with radar data reports status, validation and a weighted summary', deep.radar && /active|shadow|collecting/.test(deep.radar.status) && (deep.radar.status !== 'active' || deep.uncertainty.weighted === true));
+  const shadow = C.advise(Object.assign({ deep: { radar: radarFrom(order[100], 0.4), weather: hist, windowDays: 300, mode: 'shadow' } }, base));
+  check('radar: SHADOW never changes the decision or the soil-water figure', shadow.decision === plain.decision && shadow.dr === plain.dr && shadow.radar.status === 'shadow');
+}
+
 // ── soil backup: OpenLandMap copy of SoilGrids, and the "ask the main service, fall back after 6 s" logic ──
 {
   const o = C.soilFromOlm({ sand: { 0: 31, 10: 31, 30: 30 }, clay: { 0: 38, 10: 38, 30: 40 }, soc: { 0: 2, 10: 2, 30: 1 } }, 0.4);

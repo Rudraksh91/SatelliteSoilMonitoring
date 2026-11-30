@@ -70,6 +70,13 @@ const fakeTiff = (opts = {}) => ({ fromUrl: async url => {
   check('cross-pol difference and RVI are derived from the linear means', near(ser[0].crossDb, ser[0].vhDb - ser[0].vvDb, 1e-9) && near(ser[0].rvi, 4 * 0.02 / 0.14, 1e-4));
   check('a 1 ha field averages ~64 pixels', ser[0].n > 55 && ser[0].n < 90);
   check('one token request serves every file in every pass', calls.token === 1 && calls.stac === 1);
+  // Planetary Computer now publishes the CRS as "proj:code": "EPSG:32643" (projection extension v2) instead of "proj:epsg"
+  const newSchema = FEATS.map(f => ({ properties: Object.assign({}, f.properties, { 'proj:epsg': undefined, 'proj:code': 'EPSG:32643' }), assets: f.assets }));
+  const prevFeats = FEATS.splice(0, FEATS.length, ...newSchema);
+  C.resetRadarToken();
+  const ser2 = await C.radarSeries(farm, fakeTiff(), makeFetch());
+  check('reads passes whose CRS is given as proj:code (current Planetary Computer schema)', ser2.length === 3 && near(ser2[0].vvDb, ser[0].vvDb, 1e-9));
+  FEATS.splice(0, FEATS.length, ...prevFeats);
   const tr = C.radarTrend(ser);
   check('end to end: VH 0.02 vs 0.03 earlier is a real drop', tr.dir === 'down' && tr.delta < -1.5);
 

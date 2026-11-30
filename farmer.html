@@ -272,8 +272,8 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/geotiff@2.1.3/dist-browser/geotiff.js" integrity="sha384-m5adk5PRgt3JjiYbYoG8oXxc3EgRFKc1aCBgKzyxqxnbYpdiAMlHkR0gVDp03Q/H" crossorigin="anonymous"></script>
-<script src="farmer/core.js?v=20261130a"></script>
-<script src="farmer/i18n.js?v=20261130a"></script>
+<script src="farmer/core.js?v=20261130e"></script>
+<script src="farmer/i18n.js?v=20261130c"></script>
 <script src="farmer/share.js?v=20261121w"></script>
 <script src="farmer/assistant.js?v=20261121y"></script>
 <script src="farmer/chat-config.js?v=1"></script>
@@ -631,7 +631,7 @@ function saveField(){
   {const u=$('pumpUnit').value,v=parseFloat($('pumpVal').value)||null,hd=parseFloat($('pumpHead').value)||20;
     f.flowLph=C.pumpFlowLph(v,u,hd);{const nm=$('pumpName').value.trim().slice(0,40);f.pump=(v||nm||u!=='lph')?{unit:u,value:v||'',head:hd,name:nm}:null;}}
   f.cropId=$('cropIn').value||'general';f.plantingDate=$('plantIn').value||null;
-  f.cache=null;f.last=null;                                                  // geometry/crop changed -> drop cached satellite, soil and the old summary
+  f.cache=null;f.last=null;f.deep=null;                                                  // geometry/crop changed -> drop cached satellite, soil and the old summary
   if(!editing)db.farms.push(f);db.selected=f.id;save();
   return f;
 }
@@ -695,10 +695,61 @@ async function gatherInputs(f,force,tick){
   if(weather){Object.assign(cache,{weather,soil,ndvi});f.cache=cache;save();}
   return {weather,soil,ndvi,warn,crop};
 }
+const mergeNdvi=(a,b)=>{const m={};(b||[]).forEach(x=>{if(x&&x.ndvi!=null)m[x.date]={date:x.date,ndvi:x.ndvi};});(a||[]).forEach(x=>{if(x&&x.ndvi!=null)m[x.date]=x;});return Object.values(m).sort((p,q)=>p.date<q.date?1:-1);};
+// ── radar check: a year of Sentinel-1 passes + archived weather + NDVI, cached on the phone; the maths is in farmer/core.js ──
+const deepBusy={};
+const deepAge=f=>f.deep&&f.deep.at?(Date.now()-f.deep.at)/864e3/1e3:Infinity;     // days
+async function runDeepRadar(f){
+  if(deepBusy[f.id])return;deepBusy[f.id]=true;f.deepErr=false;paintDeep(f);
+  try{
+    const d=f.deep||{};
+    if(!radarAllowed()){db.consent={at:new Date().toISOString(),v:CONSENT_V};save();}
+    const have=new Set((d.radar||[]).map(r=>r.date));
+    const sr=await withTimeout(C.radarSeries(f.latlngs,window.GeoTIFF,(u,o)=>tfetch(u,o,25000),{days:330,maxScenes:40,limit:300,skip:have,concurrency:3}),240000,'radar');
+    const radar=(d.radar||[]).concat(sr.map(x=>({date:x.date,vvDb:+x.vvDb.toFixed(2),vhDb:+x.vhDb.toFixed(2),n:x.n}))).sort((p,q)=>p.date<q.date?-1:1);
+    let weather=d.weather;
+    if(!weather||!d.weatherAt||Date.now()-d.weatherAt>20*864e5){
+      const [la,ln]=C.centroid(f.latlngs),end=C.addDays(today(),-6),start=C.addDays(today(),-335);
+      const w=await jget(`https://archive-api.open-meteo.com/v1/archive?latitude=${la.toFixed(4)}&longitude=${ln.toFixed(4)}&start_date=${start}&end_date=${end}&daily=precipitation_sum,et0_fao_evapotranspiration&timezone=Asia%2FKolkata`);
+      weather={time:w.daily.time,rain:w.daily.precipitation_sum.map(v=>v||0),et0:w.daily.et0_fao_evapotranspiration.map(v=>v||0)};
+    }
+    let ndvi=d.ndvi;
+    if(!ndvi||!d.at||Date.now()-d.at>12*864e5){
+      try{const nr=await withTimeout(C.ndviSeries(f.latlngs,window.GeoTIFF,(u,o)=>tfetch(u,o,25000),{days:330,maxCloud:60,maxScenes:30,minPixels:Math.min(8,Math.max(1,Math.floor(f.areaM2/100/4))),concurrency:3}),240000,'satellite');
+        ndvi=nr.map(x=>({date:x.date,ndvi:x.ndvi}));}catch(e){ndvi=d.ndvi||[];}
+    }
+    f.deep={at:Date.now(),radar,weather,weatherAt:(d.weatherAt&&weather===d.weather)?d.weatherAt:Date.now(),ndvi};
+    save();deepBusy[f.id]=false;
+    if(farm()===f)refreshFarm(false);return;
+  }catch(e){f.deepErr=true;}
+  deepBusy[f.id]=false;paintDeep(f);
+}
+function radarCheckCard(f,a){
+  const r=a.radar,rep=r||{},busy=!!deepBusy[f.id];
+  let body='',btn='';
+  if(busy)body=`<p class="note" style="margin:6px 0 0">${esc(T('radWorking'))}</p>`;
+  else{
+    if(!r)body=`<p class="note" style="margin:6px 0 0">${esc(T('radIntro'))}</p>`;
+    else if(rep.status==='collecting')body=`<p class="note" style="margin:6px 0 0">${esc(T('radCollecting',{n:rep.scenesScored||0,need:rep.needs||8}))}</p>`;
+    else if(rep.status==='shadow'||rep.status==='active'){
+      const v=rep.validation||{tests:0,hitsPosterior:0};
+      body=`<p class="note" style="margin:6px 0 0">${esc(T(rep.status==='active'?'radActive':'radShadow',{tests:v.tests,hits:v.hitsPosterior}))}</p>`+
+        (rep.changed?`<p class="note" style="margin:6px 0 0"><b>${esc(T('radChanged'))}</b></p>`:'')+
+        `<p class="note" style="margin:6px 0 0">${esc(T('radStats',{r:fmt(rep.correlationPosterior,2),ess:fmt(rep.ess)}))}</p>`;
+    }
+    if(f.deepErr)body+=`<p class="note" style="margin:6px 0 0;color:var(--amber)">${esc(T('radFail'))}</p>`;
+    body+=`<p class="note" style="margin:6px 0 0">${esc(T('radNote'))}</p>`;
+    btn=`<button id="radDeep" class="sec" style="margin-top:8px">${esc(T(r?'radUpdate':'radRun'))}</button>`;
+  }
+  return `<div class="card" id="radChk"><h2>${esc(T('radTitle'))}${r&&rep.status==='active'?` <span class="pill" style="background:var(--green,#2e7d32);color:#fff">✓</span>`:''}</h2>${body}${btn}</div>`;
+}
+function paintDeep(f){if(last&&farm()===f){const el=$('radChk');if(el){const tmp=document.createElement('div');tmp.innerHTML=radarCheckCard(f,last.a);el.replaceWith(tmp.firstElementChild);bindDeep(f);}}}
+function bindDeep(f){const b=$('radDeep');if(b)b.onclick=()=>runDeepRadar(f);}
 async function analyseField(f,force,tick){
   const g=await gatherInputs(f,force,tick);
   if(!g.weather)return null;
-  const adv=C.advise({today:today(),weather:g.weather,soil:g.soil||undefined,ndvi:g.ndvi,crop:g.crop,start:f.start||undefined,events:f.events,areaM2:f.areaM2,flowLph:f.flowLph});
+  const adv=C.advise({today:today(),weather:g.weather,soil:g.soil||undefined,ndvi:mergeNdvi(g.ndvi,f.deep&&f.deep.ndvi),crop:g.crop,start:f.start||undefined,events:f.events,areaM2:f.areaM2,flowLph:f.flowLph,
+    deep:f.deep&&f.deep.radar&&f.deep.weather?{radar:f.deep.radar,weather:f.deep.weather,windowDays:300,mode:'auto'}:undefined});
   f.last={date:today(),decision:adv.decision,litres:adv.litres,hours:adv.hours,ndvi:adv.ndvi,needsSetup:adv.needsSetup};save();
   return {f,adv,weather:g.weather,warn:g.warn};
 }
@@ -857,7 +908,7 @@ function renderAdvice(f,a,w,warn){
   const kcNote=a.ndviStale?(crop.stage_curve&&crop.planting_date?' '+T('kcStage'):' '+T('kcGeneral')):'';
   $('advice').innerHTML=
    `<div class="big ${cls}"><div class="t">${esc(f.name)} · ${fmt(f.areaM2/10000,2)} ha · ${esc(T('crop_'+(f.cropId||'general')))}</div><div class="h">${esc(head)}</div><div class="r">${esc(T(a.reasonKey,a.rp))}</div>${how}</div>`+
-   confCard(a)+
+   confCard(a)+radarCheckCard(f,a)+
    `<div class="card"><button id="waShare" class="sec">${esc(T('waBtn'))}</button><p class="note" style="margin:8px 0 0">${esc(T('waHint'))}</p></div>`+warnHtml+
    `<div class="card"><h2>${esc(T('soilWater'))} <span class="pill">${esc(T('estimate'))}</span></h2><div class="bar"><i style="width:${Math.min(100,a.pct).toFixed(0)}%"></i><b style="left:${(100*a.raw/a.taw).toFixed(0)}%"></b></div>
      <div class="note">${esc(T('used',{dr:fmt(a.dr),taw:fmt(a.taw),raw:fmt(a.raw)}))}</div></div>`+
@@ -875,7 +926,7 @@ function renderAdvice(f,a,w,warn){
       <span>${esc(T('kSoil'))}</span><span>${a.soil&&a.soil.clay!=null?esc(T('soilVal',{clay:fmt(a.soil.clay*100),sand:fmt(a.soil.sand*100)})):esc(T('soilGeneral'))}</span>
       <span>${esc(T('kRain2'))}</span><span>${fmt(a.forecastRain2d,0)} mm</span></div>
       <p class="note">${esc(T('srcNote'))}</p></div>`;
-  drawNdvi(f);ensureRadar(f);{const b=$('waShare');if(b)b.onclick=()=>shareWhatsApp(f,a);}
+  drawNdvi(f);ensureRadar(f);bindDeep(f);{const b=$('waShare');if(b)b.onclick=()=>shareWhatsApp(f,a);}
   $('logCard').hidden=false;$('mgmt').hidden=false;
   $('logNote').textContent=f.events.length?T('logNoteN',{n:f.events.length}):T('logNote0');
 }

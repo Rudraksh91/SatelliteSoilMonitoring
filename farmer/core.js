@@ -111,7 +111,7 @@
 
   /** Median NDVI over the farm's valid pixels in one scene (SCL-masked, reflectance offset applied as EE "HARMONIZED"). */
   async function sceneNdvi(feature, farm, GeoTIFF) {
-    const a = feature.assets, epsg = feature.properties['proj:epsg'];
+    const a = feature.assets, epsg = feature.properties['proj:epsg'] || parseInt(String(feature.properties['proj:code'] || '').replace(/^EPSG:/i, ''), 10);   // Planetary Computer moved from proj:epsg to proj:code (projection extension v2)
     if (!a.red || !a.nir || !a.scl) return null;
     if (epsg !== 32600 + farm.zone) {                      // scene tile in another UTM zone: re-project pixels
       farm = Object.assign({}, farm); farm.reproject = epsg - 32600;
@@ -252,9 +252,9 @@
   const radarRvi = (vv, vh) => 4 * vh / (vv + vh);   // Radar Vegetation Index on linear power: ~0 bare and smooth, towards 1 with dense plant material
   const daysBetween = (a, b) => Math.round((new Date(b + 'T00:00:00Z') - new Date(a + 'T00:00:00Z')) / 864e5);
 
-  async function searchRadar(bboxLL, days, fetchFn) {
+  async function searchRadar(bboxLL, days, fetchFn, limit) {
     const end = new Date(), start = new Date(end.getTime() - days * 864e5);
-    const body = { collections: ['sentinel-1-rtc'], bbox: bboxLL, limit: 50,
+    const body = { collections: ['sentinel-1-rtc'], bbox: bboxLL, limit: limit || 50,
       datetime: start.toISOString().slice(0, 10) + 'T00:00:00Z/' + end.toISOString().slice(0, 10) + 'T23:59:59Z',
       sortby: [{ field: 'datetime', direction: 'desc' }] };
     const r = await fetchFn(RADAR_STAC, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -264,7 +264,7 @@
 
   /** Mean VV / VH backscatter over the farm's pixels in one radar pass (linear power averaged first, then converted to dB). */
   async function sceneRadar(feature, farm, GeoTIFF, fetchFn) {
-    const a = feature.assets, epsg = feature.properties['proj:epsg'];
+    const a = feature.assets, epsg = feature.properties['proj:epsg'] || parseInt(String(feature.properties['proj:code'] || '').replace(/^EPSG:/i, ''), 10);   // Planetary Computer: proj:code (projection extension v2)
     if (!a.vv || !a.vh || !epsg || epsg < 32601 || epsg > 32660) return null;
     const fp = farmPixels(farm.latlngs, epsg - 32600, farm.opts), px = fp.pixels;
     if (!px.length) return null;
@@ -298,14 +298,14 @@
   /** Radar passes over the farm (newest first, one per date). Only passes of ONE orbit track are used, so each pass looks at the farm
    *  from the same angle and the numbers can be compared with each other. */
   async function radarSeries(latlngs, GeoTIFF, fetchFn, opts) {
-    const o = Object.assign({ days: 60, maxScenes: 4, minPixels: 4, concurrency: 2 }, opts || {});
+    const o = Object.assign({ days: 60, maxScenes: 4, minPixels: 4, concurrency: 2, limit: 50, skip: null }, opts || {});
     const bb = bbox(latlngs);
-    const feats = await searchRadar(bb, o.days, fetchFn);          // no bbox pre-filter: frame boxes are loose, the pixel checks in sceneRadar decide coverage
+    const feats = await searchRadar(bb, o.days, fetchFn, o.limit);          // no bbox pre-filter: frame boxes are loose, the pixel checks in sceneRadar decide coverage
     const groups = {};
     feats.forEach(f => { const k = (f.properties['sat:orbit_state'] || '?') + '|' + (f.properties['sat:relative_orbit'] || '?'); (groups[k] = groups[k] || []).push(f); });
     const best = Object.values(groups).sort((p, q) => q.length - p.length || (q[0].properties.datetime > p[0].properties.datetime ? 1 : -1))[0] || [];
     const seen = new Set(), cand = [];
-    best.forEach(f => { const d = f.properties.datetime.slice(0, 10); if (!seen.has(d)) { seen.add(d); cand.push(f); } });
+    best.forEach(f => { const d = f.properties.datetime.slice(0, 10); if (!seen.has(d) && !(o.skip && o.skip.has(d))) { seen.add(d); cand.push(f); } });
     const out = [];
     for (let i = 0; i < cand.length && out.length < o.maxScenes; i += o.concurrency) {
       const res = await Promise.all(cand.slice(i, i + o.concurrency).map(f => sceneRadar(f, { latlngs, opts: { minPixels: 8 } }, GeoTIFF, fetchFn).catch(() => null)));
@@ -454,29 +454,48 @@
   function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
   function gaussOf(rng) { return function () { let u = 0; while (!u) u = rng(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rng()); }; }
   const clampN = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
-  function uncInit(soil, crop, startMm, initSd, soilMeasured, cropConfirmed) {
+  function uncParams(soil, crop, soilMeasured, cropConfirmed) {
     const sd = Object.assign({}, UNC_SD_EST);
     if (soilMeasured) Object.assign(sd, { fc: UNC_SD_MEAS.fc, wp: UNC_SD_MEAS.wp, zr: UNC_SD_MEAS.zr });
     if (cropConfirmed) Object.assign(sd, { p: UNC_SD_MEAS.p, kc: UNC_SD_MEAS.kc });
     const out = [];
     for (let i = 0; i < UNC_N; i++) {
-      const g = gaussOf(mulberry32(1000003 * (i + 1))), g0 = gaussOf(mulberry32(7919 * (i + 3)));
+      const g = gaussOf(mulberry32(1000003 * (i + 1)));
       const fc = clampN(soil.theta_fc + g() * sd.fc, 0.10, 0.55);
       const wp = clampN(soil.theta_wp + g() * sd.wp, 0.03, fc - 0.04);
       const zr = clampN(crop.root_depth_m * Math.max(0.2, 1 + g() * sd.zr), 0.15, 1.5);
       const p = clampN(crop.p + g() * sd.p, 0.20, 0.70);
-      const m = { taw: tawMm(fc, wp, zr), p, kc: Math.max(0.5, 1 + g() * sd.kc), et0: Math.max(0.5, 1 + g() * sd.et0), rain: Math.max(0.3, 1 + g() * sd.rain) };
-      m.dr = clampN(startMm + g0() * initSd * m.taw, 0, m.taw);
-      out.push(m);
+      out.push({ taw: tawMm(fc, wp, zr), p, kc: Math.max(0.5, 1 + g() * sd.kc), et0: Math.max(0.5, 1 + g() * sd.et0), rain: Math.max(0.3, 1 + g() * sd.rain) });
     }
     return out;
+  }
+  function uncInit(soil, crop, startMm, initSd, soilMeasured, cropConfirmed) {
+    return uncParams(soil, crop, soilMeasured, cropConfirmed).map((pr, i) => {
+      const g0 = gaussOf(mulberry32(7919 * (i + 3)));
+      return Object.assign({}, pr, { dr: clampN(startMm + g0() * initSd * pr.taw, 0, pr.taw) });
+    });
   }
   function uncStep(members, et0, kc, rain, farmerRain, irrig) {
     for (const m of members) m.dr = step(m.dr, et0 * m.et0, Math.min(kc * m.kc, 1.3), farmerRain ? rain : rain * m.rain, irrig, m.taw, m.p).dr;
   }
   function pctile(sorted, q) { if (!sorted.length) return null; const pos = (sorted.length - 1) * q, lo = Math.floor(pos), hi = Math.min(lo + 1, sorted.length - 1); return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo); }
   function confidenceLevel(p) { const a = Math.max(p, 1 - p); return a >= 0.90 ? 'HIGH' : a >= 0.75 ? 'MEDIUM' : 'LOW'; }
-  function uncSummary(members, fwd, eff, areaM2, flowLph) {
+  function wpct(vals, w, q) {                           // weighted quantile (same step rule as scripts/uncertainty.py)
+    const pairs = vals.map((v, i) => [v, w[i]]).sort((a, b) => a[0] - b[0]), tot = w.reduce((s, x) => s + x, 0);
+    if (!pairs.length || tot <= 0) return null;
+    let cum = 0; for (const [v, x] of pairs) { cum += x; if (cum >= q * tot - 1e-12) return v; }
+    return pairs[pairs.length - 1][0];
+  }
+  function uncSummary(members, fwd, eff, areaM2, flowLph, weights) {
+    if (weights) {
+      const wsum = weights.reduce((s, x) => s + x, 0), need = members.map(m => !(fwd > 10) && m.dr >= m.p * m.taw);
+      const p = members.reduce((s, m, i) => s + (need[i] ? weights[i] : 0), 0) / wsum;
+      const dr = members.map(m => m.dr), nw = weights.filter((x, i) => need[i]);
+      const lit = areaM2 ? members.filter((m, i) => need[i]).map(m => m.dr / eff * areaM2) : [];
+      const q = (vals, w) => vals.length ? { p10: wpct(vals, w, 0.1), p50: wpct(vals, w, 0.5), p90: wpct(vals, w, 0.9) } : null;
+      return { n: members.length, pIrrigate: p, confidence: confidenceLevel(p), drMm: q(dr, weights), litres: q(lit, nw),
+               hours: flowLph && lit.length ? q(lit.map(l => l / flowLph), nw) : null, weighted: true };
+    }
     const need = members.filter(m => !(fwd > 10) && m.dr >= m.p * m.taw);
     const p = need.length / members.length;
     const dr = members.map(m => m.dr).sort((a, b) => a - b);
@@ -484,6 +503,80 @@
     const hrs = flowLph && lit.length ? lit.map(l => l / flowLph) : [];
     const q = (arr) => arr.length ? { p10: pctile(arr, 0.1), p50: pctile(arr, 0.5), p90: pctile(arr, 0.9) } : null;
     return { n: members.length, pIrrigate: p, confidence: confidenceLevel(p), drMm: q(dr), litres: q(lit), hours: q(hrs) };
+  }
+
+
+  // ───────────────────────── satellite self-correction (port of scripts/assimilate.py) ─────────────────────────
+  // Members whose wet/dry history follows the Sentinel-1 radar get more weight. Both series are standardised, so the unknown
+  // radar-to-moisture relation cancels. The correction is ACTIVE only after it passed a test on radar passes it had not seen;
+  // before that it only reports ("shadow"). Not the same random numbers as the Python job, so figures are close, not identical.
+  const ASM = { SPINUP: 30, MIN_SCENES: 8, SIGMA: 0.6, MIN_ESS: 20, TIE_DB: 0.7, TIE_SAT: 0.03, MIN_TESTS: 5, MIN_HIT: 0.70 };
+  const radarIndex = r => (r.vvDb + r.vhDb) / 2;
+  function zscores(xs) {
+    const n = xs.length, m = xs.reduce((s, x) => s + x, 0) / n, sd = Math.sqrt(xs.reduce((s, x) => s + (x - m) * (x - m), 0) / n);
+    return sd > 1e-9 ? xs.map(x => (x - m) / sd) : null;
+  }
+  /** forcing: [{date, et0, kc, rain, irr}]. anchor: {date, mm, sd} (a state the owner told us). Returns {traj: [Map date->saturation], finalDr}. */
+  function replayEnsemble(forcing, params, initFrac, initSd, anchor) {
+    const dr = params.map((pr, i) => clampN((1 - initFrac) * pr.taw + gaussOf(mulberry32(913 * (i + 1) + 7))() * initSd * pr.taw, 0, pr.taw));
+    const traj = params.map(() => new Map());
+    for (const f of forcing) {
+      if (anchor && f.date === anchor.date) params.forEach((pr, i) => { dr[i] = clampN(anchor.mm + gaussOf(mulberry32(4711 * (i + 1)))() * anchor.sd * pr.taw, 0, pr.taw); });
+      params.forEach((pr, i) => { dr[i] = step(dr[i], f.et0 * pr.et0, Math.min(f.kc * pr.kc, 1.3), f.rain * pr.rain, f.irr, pr.taw, pr.p).dr; traj[i].set(f.date, 1 - dr[i] / pr.taw); });
+    }
+    return { traj, finalDr: dr.slice() };
+  }
+  const essOf = w => 1 / w.reduce((s, x) => s + x * x, 0);
+  function likelihoodWeights(satAtObs, zObs, minEss) {
+    const d = satAtObs.map(s => { const z = zscores(s); return z ? Math.sqrt(z.reduce((a, x, k) => a + (x - zObs[k]) * (x - zObs[k]), 0) / zObs.length) : 1; });
+    const kEff = Math.max(1, zObs.length / 2); let s = ASM.SIGMA;
+    for (let it = 0; it < 40; it++) {
+      let w = d.map(x => Math.exp(-0.5 * kEff * (x / s) * (x / s))); const tot = w.reduce((a, x) => a + x, 0);
+      if (tot <= 0) { s *= 1.5; continue; }
+      w = w.map(x => x / tot); if (essOf(w) >= minEss) return { w, sigma: s };
+      s *= 1.25;
+    }
+    return { w: d.map(() => 1 / d.length), sigma: s };
+  }
+  const trustFloor = (rPrior, n) => n * (0.9 - 0.8 * Math.min(1, Math.max(0, (rPrior - 0.3) / 0.4)));
+  const meanCorr = (a, b) => { const za = zscores(a); return za ? za.reduce((s, x, k) => s + x * b[k], 0) / b.length : 0; };
+  const wmeanOf = (v, w) => v.reduce((s, x, i) => s + x * w[i], 0);
+  const wsdOf = (v, w) => { const m = wmeanOf(v, w); return Math.sqrt(v.reduce((s, x, i) => s + w[i] * (x - m) * (x - m), 0)); };
+  function rollingValidation(sat, obsDb) {
+    let hp = 0, hq = 0, tests = 0; const N = sat.length;
+    for (let k = ASM.MIN_SCENES; k < obsDb.length; k++) {
+      const zo = zscores(obsDb.slice(0, k)); if (!zo) continue;
+      const pm = Array.from({ length: k }, (_, j) => sat.reduce((s, m) => s + m[j], 0) / N);
+      const { w } = likelihoodWeights(sat.map(m => m.slice(0, k)), zo, Math.max(ASM.MIN_ESS, trustFloor(meanCorr(pm, zo), N)));
+      const postPrev = wmeanOf(sat.map(m => m[k - 1]), w), postNow = wmeanOf(sat.map(m => m[k]), w);
+      const priPrev = sat.reduce((s, m) => s + m[k - 1], 0) / N, priNow = sat.reduce((s, m) => s + m[k], 0) / N, dO = obsDb[k] - obsDb[k - 1];
+      if (Math.abs(dO) < ASM.TIE_DB || Math.abs(postNow - postPrev) < ASM.TIE_SAT || Math.abs(priNow - priPrev) < ASM.TIE_SAT) continue;
+      tests++; hp += (dO > 0) === (postNow > postPrev) ? 1 : 0; hq += (dO > 0) === (priNow > priPrev) ? 1 : 0;
+    }
+    return { tests, hitsPosterior: hp, hitsPrior: hq };
+  }
+  /** radar: [{date, vvDb, vhDb}]. mode: 'auto' | 'shadow' | 'off'. */
+  function assimilateRadar(forcing, params, radar, mode, anchor) {
+    if (mode === 'off' || !forcing.length) return { status: 'off', weights: null, finalDr: null, report: { status: 'off' } };
+    const { traj, finalDr } = replayEnsemble(forcing, params, 0.5, 0.25, anchor);
+    const first = addDays(forcing[0].date, ASM.SPINUP), last = forcing[forcing.length - 1].date;
+    const obs = radar.filter(r => r.date >= forcing[0].date && r.date <= last && isFinite(r.vvDb) && isFinite(r.vhDb)).sort((a, b) => (a.date < b.date ? -1 : 1));
+    const scored = obs.filter(r => r.date >= first), report = { scenesInWindow: obs.length, scenesScored: scored.length };
+    if (scored.length < ASM.MIN_SCENES) return { status: 'collecting', weights: null, finalDr, report: Object.assign(report, { status: 'collecting', needs: ASM.MIN_SCENES }) };
+    const obsDb = scored.map(radarIndex), zObs = zscores(obsDb);
+    if (!zObs) return { status: 'collecting', weights: null, finalDr, report: Object.assign(report, { status: 'collecting', flat: true }) };
+    const sat = traj.map(m => scored.map(r => m.get(r.date))), N = params.length;
+    const priorMean = zObs.map((_, k) => sat.reduce((s, m) => s + m[k], 0) / N), rPrior = meanCorr(priorMean, zObs);
+    const trust = Math.min(1, Math.max(0, (rPrior - 0.3) / 0.4));
+    const { w, sigma } = likelihoodWeights(sat, zObs, Math.max(ASM.MIN_ESS, trustFloor(rPrior, N)));
+    const postMean = zObs.map((_, k) => wmeanOf(sat.map(m => m[k]), w)), val = rollingValidation(sat, obsDb);
+    const hit = val.tests ? val.hitsPosterior / val.tests : null;
+    const validated = val.tests >= ASM.MIN_TESTS && hit >= ASM.MIN_HIT && val.hitsPosterior >= val.hitsPrior;
+    const status = validated && mode === 'auto' ? 'active' : 'shadow', taw = params.map(p => p.taw), uni = taw.map(() => 1 / N);
+    Object.assign(report, { status, validated, validation: val, hitRate: hit, ess: essOf(w), members: N, sigma, trust,
+      correlationPrior: rPrior, correlationPosterior: meanCorr(postMean, zObs), lastScene: scored[scored.length - 1].date,
+      tawMm: { prior: [wmeanOf(taw, uni), wsdOf(taw, uni)], posterior: [wmeanOf(taw, w), wsdOf(taw, w)] } });
+    return { status, weights: w, finalDr, report };
   }
 
   const canopy = (n, s, f) => Math.min(1, Math.max(0, (n - s) / (f - s)));
@@ -604,6 +697,12 @@
   const DEFAULT_CROP = { kcb_min: 0.30, kcb_max: 1.15, p: 0.5, ndvi_soil: 0.15, ndvi_full: 0.85, root_depth_m: 0.4, kc_fallback: 0.60, stale_days: 20 };
   const addDays = (iso, n) => new Date(new Date(iso + 'T00:00:00Z').getTime() + n * 864e5).toISOString().slice(0, 10);
 
+  function kcForDay(day, ndvi, crop) {                  // same Kc rule as the daily loop in advise()
+    const nd = interpNdvi(ndvi || [], day), stale = nd.ndvi === null || nd.age > crop.stale_days;
+    if (!stale) return kcFromNdvi(nd.ndvi, crop);
+    if (crop.stage_curve && crop.planting_date) return stageKc(Math.max(0, Math.round((new Date(day) - new Date(crop.planting_date)) / 864e5)), crop.stage_curve);
+    return crop.kc_fallback;
+  }
   /** Pure advice for one farm. weather: {time:[], rain:[], et0:[]} (past + forecast); events: [{date,type,value}]; today: 'YYYY-MM-DD' */
   function advise(a) {
     const crop = Object.assign({}, DEFAULT_CROP, a.crop || {});
@@ -642,19 +741,54 @@
     if (fwd > 10) { decision = 'WAIT_RAIN'; reasonKey = 'rWait'; rp = { mm: fwd.toFixed(0) }; reason = 'About ' + fwd.toFixed(0) + ' mm of rain is forecast in the next 2 days.'; }
     else if (dr >= raw) { decision = 'IRRIGATE'; reasonKey = 'rIrrigate'; rp = { dr: dr.toFixed(0), raw: raw.toFixed(0) }; reason = 'The root zone has lost ' + dr.toFixed(0) + ' mm; plants start to struggle at ' + raw.toFixed(0) + ' mm.'; }
     else { decision = 'OK'; reasonKey = 'rOk'; rp = { dr: dr.toFixed(0), raw: raw.toFixed(0) }; reason = 'Soil water is fine (' + dr.toFixed(0) + ' mm used of ' + raw.toFixed(0) + ' mm comfortable limit).'; }
+    // ── satellite self-correction (only when the caller supplied a long radar history; see assimilateRadar) ──
+    let radarCheck = null, weightedUnc = null;
+    const effR = a.efficiency || 0.88;
+    if (a.deep && a.deep.radar && a.deep.radar.length && a.deep.weather) {
+      const wmap = {}; a.deep.weather.time.forEach((d, k) => { wmap[d] = { rain: a.deep.weather.rain[k] || 0, et0: a.deep.weather.et0[k] || 0 }; });
+      a.weather.time.forEach((d, k) => { wmap[d] = { rain: a.weather.rain[k] || 0, et0: a.weather.et0[k] || 0 }; });
+      const winDays = a.deep.windowDays || 300, forcing = [];
+      for (let day = addDays(yesterday, -winDays); day <= yesterday; day = addDays(day, 1)) {
+        const w = wmap[day]; if (!w) { forcing.length = 0; continue; }          // a gap in the weather: only the part after it is used
+        const fr = evSum(day, 'rain_mm');
+        forcing.push({ date: day, et0: w.et0, kc: kcForDay(day, a.ndvi, crop), rain: fr > 0 ? fr : w.rain, irr: evSum(day, 'irrigation_mm') });
+      }
+      const anchor = !start.assumed && forcing.length && start.date >= forcing[0].date && start.date <= yesterday ? { date: start.date, mm: Math.min(taw, startMm), sd: 0.04 } : null;
+      if (forcing.length >= ASM.SPINUP + 30) {
+        const params = uncParams(soil, crop, !!a.soilMeasured, !!a.cropConfirmed);
+        radarCheck = assimilateRadar(forcing, params, a.deep.radar, a.deep.mode || 'auto', anchor);
+        if (radarCheck.weights) {
+          const members = params.map((pr, i) => Object.assign({}, pr, { dr: radarCheck.finalDr[i] }));
+          weightedUnc = uncSummary(members, fwd, effR, a.areaM2 || 0, a.flowLph, radarCheck.weights);
+          if (radarCheck.status === 'active') {
+            const would = fwd > 10 ? 'WAIT_RAIN' : (weightedUnc.pIrrigate >= 0.5 ? 'IRRIGATE' : 'OK');
+            if (decision !== 'WAIT_RAIN' && would !== decision) {
+              decision = would; reasonKey = would === 'IRRIGATE' ? 'rRadarYes' : 'rRadarNo';
+              rp = { pct: String(Math.round(100 * (would === 'IRRIGATE' ? weightedUnc.pIrrigate : 1 - weightedUnc.pIrrigate))) };
+              reason = 'The radar-checked model says ' + (would === 'IRRIGATE' ? 'water is needed.' : 'no water is needed.');
+              radarCheck.report.changed = true;
+            }
+            dr = Math.min(taw, weightedUnc.drMm.p50);                               // soil-water figure from the radar-matched runs
+          } else {
+            const would = fwd > 10 ? 'WAIT_RAIN' : (weightedUnc.pIrrigate >= 0.5 ? 'IRRIGATE' : 'OK');
+            radarCheck.report.shadow = { pIrrigate: weightedUnc.pIrrigate, wouldDecide: would };
+          }
+        }
+      } else radarCheck = { status: 'collecting', report: { status: 'collecting', shortHistory: true, days: forcing.length } };
+    }
     const eff = a.efficiency || 0.88, grossMm = decision === 'IRRIGATE' ? dr / eff : 0, areaM2 = a.areaM2 || 0;
     const litres = grossMm * areaM2;
     const hours = a.flowLph && litres ? litres / a.flowLph : null;
     // days until the comfortable limit is reached at today's use
     const useMm = Math.max(0.1, (lastKc == null ? crop.kc_fallback : lastKc) * (a.weather.et0[idx[a.today]] || a.weather.et0[idx[yesterday]] || 4));
     const daysLeft = decision === 'OK' ? Math.max(0, (raw - dr) / useMm) : 0;
-    const uncertainty = uncSummary(ens, fwd, eff, areaM2, a.flowLph);
-    return { uncertainty, decision, reason, reasonKey, rp, dr, taw, raw, pct: 100 * dr / taw, grossMm, litres, hours, daysLeft, kc: lastKc, ndvi: lastNdvi, ndviAge: age, ndviStale: stale,
+    const uncertainty = radarCheck && radarCheck.status === 'active' && weightedUnc ? weightedUnc : uncSummary(ens, fwd, eff, areaM2, a.flowLph);
+    return { radar: radarCheck ? radarCheck.report : null, uncertainty, decision, reason, reasonKey, rp, dr, taw, raw, pct: 100 * dr / taw, grossMm, litres, hours, daysLeft, kc: lastKc, ndvi: lastNdvi, ndviAge: age, ndviStale: stale,
              forecastRain2d: fwd, soil, startAssumed: !!start.assumed, needsSetup: !!start.assumed, rows };
   }
 
   return { centroid, bbox, polygonAreaM2, squareFromArea, pointInPolygon, distToEdges, utmZone, toUTM, farmPixels,
            fromUTM, searchScenes, sceneNdvi, ndviSeries, saxtonRawls, depthWeighted, soilFromSoilGrids, fetchSoil, soilFromOlm, fetchSoilOlm, fetchSoilAny, olmLayersFor,
-           tawMm, ks, effRain, step, kcFromNdvi, interpNdvi, advise, addDays, DEFAULT_CROP, CROPS, CROP_CATS, cropParams, pumpFlowLph, pumpHoursFor, indexTrend, ndmiAnomaly, NDVI_SATURATED, stageKc, uncInit, uncStep, uncSummary, confidenceLevel, UNC_N,
+           tawMm, ks, effRain, step, kcFromNdvi, interpNdvi, advise, addDays, DEFAULT_CROP, CROPS, CROP_CATS, cropParams, pumpFlowLph, pumpHoursFor, indexTrend, ndmiAnomaly, NDVI_SATURATED, stageKc, uncInit, uncParams, uncStep, uncSummary, confidenceLevel, UNC_N, assimilateRadar, replayEnsemble, likelihoodWeights, rollingValidation, zscores,
            searchRadar, sceneRadar, radarSeries, radarTrend, radarBridge, radarRvi, toDb, radarNoiseDb, resetRadarToken, RADAR_BRIDGE_DAYS };
 });
