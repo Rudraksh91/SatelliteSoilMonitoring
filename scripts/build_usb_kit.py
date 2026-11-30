@@ -139,7 +139,9 @@ def main():
     print("offline demo:"); snap = make_demo(out / "demo")
     shutil.rmtree(out / "launcher", ignore_errors=True); (out / "installer").mkdir(exist_ok=True)
     for f in KIT.iterdir():
-        if f.is_dir():
+        if f.name == "welcome.html":
+            shutil.copy2(f, out / "demo" / "welcome.html")       # the welcome page lives inside demo/ next to vendor/ and icons/
+        elif f.is_dir():
             shutil.copytree(f, out / f.name)
         else:
             shutil.copy2(f, out / f.name)

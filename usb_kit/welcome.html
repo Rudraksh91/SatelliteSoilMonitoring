@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TERRA-CORE | AgriSat</title>
+<link rel="icon" href="icons/favicon-32.png">
+<link rel="stylesheet" href="vendor/fonts.css">
+<style>
+  :root { --bg:#070d0a; --ink:#e6f2ea; --dim:#8fa89a; --green:#5de39a; --line:rgba(93,227,154,.28); --card:rgba(20,34,27,.72); }
+  * { box-sizing:border-box; }
+  html,body { margin:0; min-height:100%; background:var(--bg); color:var(--ink); font-family:Inter,system-ui,sans-serif; }
+  body { min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:24px 16px;
+         background: radial-gradient(1200px 600px at 50% -10%, rgba(93,227,154,.16), transparent 60%),
+                     radial-gradient(800px 500px at 90% 110%, rgba(60,140,200,.12), transparent 60%), var(--bg); }
+  .stars { position:fixed; inset:0; pointer-events:none; opacity:.6;
+           background-image: radial-gradient(1px 1px at 20% 30%, #fff, transparent), radial-gradient(1px 1px at 70% 20%, #cfe, transparent),
+             radial-gradient(1px 1px at 40% 80%, #fff, transparent), radial-gradient(1.5px 1.5px at 85% 65%, #cfe, transparent),
+             radial-gradient(1px 1px at 10% 70%, #fff, transparent), radial-gradient(1px 1px at 55% 45%, #cfe, transparent); }
+  main { position:relative; width:100%; max-width:640px; text-align:center; }
+  .logo { width:84px; height:84px; border-radius:20px; box-shadow:0 0 40px rgba(93,227,154,.35); }
+  .welcome { margin:22px 0 4px; letter-spacing:.35em; font-size:11px; color:var(--dim); text-transform:uppercase; }
+  h1 { margin:0; font-family:'JetBrains Mono',monospace; font-weight:700; font-size:clamp(34px,8vw,56px); letter-spacing:.06em; color:var(--green);
+       text-shadow:0 0 22px rgba(93,227,154,.55); }
+  .sub { margin:6px 0 0; letter-spacing:.5em; font-size:14px; color:#9fd6ff; }
+  .tag { margin:18px 0 30px; color:var(--dim); font-size:15px; }
+  .choices { display:grid; gap:14px; grid-template-columns:1fr 1fr; }
+  @media (max-width:560px) { .choices { grid-template-columns:1fr; } }
+  .card { text-align:left; background:var(--card); border:1px solid var(--line); border-radius:16px; padding:20px; color:var(--ink);
+          backdrop-filter:blur(6px); display:flex; flex-direction:column; gap:8px; text-decoration:none; font:inherit; cursor:pointer; }
+  .card:hover:not([disabled]) { border-color:var(--green); box-shadow:0 0 24px rgba(93,227,154,.18); }
+  .card[disabled] { opacity:.55; cursor:not-allowed; }
+  .card .ic { font-family:'Material Symbols Outlined'; font-size:30px; color:var(--green); line-height:1; }
+  .card b { font-size:17px; letter-spacing:.02em; }
+  .card span.d { font-size:13px; color:var(--dim); line-height:1.45; }
+  .note { margin-top:10px; min-height:20px; font-size:13px; color:#ffd479; }
+  .ok { color:var(--green); }
+  dialog { background:#0e1a14; color:var(--ink); border:1px solid var(--line); border-radius:16px; max-width:460px; padding:22px; }
+  dialog::backdrop { background:rgba(0,0,0,.65); }
+  dialog p { color:var(--dim); font-size:14px; line-height:1.5; }
+  .row { display:flex; gap:10px; justify-content:flex-end; margin-top:14px; }
+  button.b { font:inherit; padding:10px 16px; border-radius:10px; border:1px solid var(--line); background:transparent; color:var(--ink); cursor:pointer; }
+  button.go { background:var(--green); color:#04140a; border-color:var(--green); font-weight:600; }
+  footer { margin-top:26px; font-size:12px; color:var(--dim); }
+  footer a { color:var(--dim); }
+</style>
+</head>
+<body>
+<div class="stars"></div>
+<main>
+  <img class="logo" src="icons/icon-192.png" alt="">
+  <p class="welcome">Welcome to</p>
+  <h1>TERRA-CORE</h1>
+  <p class="sub">AGRISAT</p>
+  <p class="tag">Satellite and weather guided smart irrigation</p>
+
+  <div class="choices">
+    <a class="card" id="demo" href="index.html?campus=1">
+      <span class="ic">play_circle</span><b>Run the demo</b>
+      <span class="d">See the TERRA-CORE AgriSat dashboard. Works without internet. Nothing is installed or changed on this computer.</span>
+    </a>
+    <button class="card" id="install" disabled>
+      <span class="ic">memory</span><b>Install on a Raspberry Pi</b>
+      <span class="d" id="installText">Checking this computer…</span>
+    </button>
+  </div>
+  <p class="note" id="note"></p>
+  <footer>
+    <a href="#" id="quit">Quit</a> &nbsp;·&nbsp; Demo data is a saved snapshot. The installed system starts in manual mode with the valve closed.
+  </footer>
+</main>
+
+<dialog id="dlg">
+  <b>Install on this Raspberry Pi?</b>
+  <p>This installs the AgriSat irrigation gateway on <b>this</b> computer: a service that starts at boot, closes the valve on any fault and
+     accepts only signed updates. A terminal window will open and ask for this Pi's password. Internet is needed.</p>
+  <div class="row"><button class="b" id="no">Cancel</button><button class="b go" id="yes">Yes, install</button></div>
+</dialog>
+
+<script>
+(async function () {
+  const $ = id => document.getElementById(id);
+  let info = null;
+  try { const r = await fetch('/api/info', { cache: 'no-store' }); if (r.ok) info = await r.json(); } catch (e) {}
+  const btn = $('install'), txt = $('installText');
+  if (!info) {                                   // opened as a plain file: no launcher, so demo only
+    txt.textContent = 'Install needs the launcher. Close this and double-click the START_HERE file for your computer.';
+  } else if (!info.isPi) {
+    const names = { Darwin: 'a Mac', Windows: 'a Windows PC', Linux: 'a Linux computer' };
+    txt.textContent = 'This is ' + (names[info.os] || 'a computer') + ', not a Raspberry Pi, so install is off. To install, open this pendrive on the Raspberry Pi itself.';
+  } else if (!info.installer || !info.terminal) {
+    txt.textContent = 'Raspberry Pi found, but the installer file or a terminal program is missing. See README_FIRST.txt.';
+  } else {
+    btn.disabled = false;
+    txt.textContent = 'Raspberry Pi detected. Installs the irrigation gateway on this Pi (it starts in manual mode).';
+  }
+  btn.onclick = () => $('dlg').showModal();
+  $('no').onclick = () => $('dlg').close();
+  $('yes').onclick = async () => {
+    $('dlg').close();
+    const note = $('note'); note.className = 'note'; note.textContent = 'Starting the installer…';
+    try {
+      const r = await fetch('/api/install', { method: 'POST', headers: { 'X-Token': info.token } });
+      const j = await r.json();
+      if (j.ok) { note.className = 'note ok'; note.textContent = 'The installer opened in a terminal window. Follow it there; it will ask for the Pi’s password.'; }
+      else { note.textContent = (j.error || 'could not start the installer') + (j.manual ? '. Run this in a terminal: ' + j.manual : ''); }
+    } catch (e) { note.textContent = 'Could not reach the launcher: ' + e; }
+  };
+  $('quit').onclick = async e => {
+    e.preventDefault();
+    if (info) { try { await fetch('/api/quit', { method: 'POST', headers: { 'X-Token': info.token } }); } catch (x) {} }
+    document.body.innerHTML = '<p style="text-align:center;margin-top:30vh;color:#8fa89a">TERRA-CORE AgriSat has stopped. You can close this tab.</p>';
+  };
+})();
+</script>
+</body>
+</html>
