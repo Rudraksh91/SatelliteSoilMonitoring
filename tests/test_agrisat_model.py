@@ -132,3 +132,7 @@ print(f"\n{n} checks passed (incl. soil estimate)")
 import runpy
 runpy.run_path(str(Path(__file__).resolve().parent / "test_uncertainty.py"), run_name="__main__")
 runpy.run_path(str(Path(__file__).resolve().parent / "test_assimilate.py"), run_name="__main__")
+
+# advisory extras (never fail the job)
+import subprocess as _sp
+_sp.run([sys.executable, str(Path(__file__).resolve().parent / "run_extended.py")])
