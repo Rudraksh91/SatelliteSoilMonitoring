@@ -108,8 +108,8 @@
     }
   },
   "assimilation": {
-    "mode": "auto",
+    "mode": "shadow",
     "window_days": 300,
-    "_note": "auto = radar check corrects decisions only after it validated itself on unseen Sentinel-1 passes; shadow = report only; off = disabled"
+    "_note": "shadow = the Sentinel-1 radar check reports what it would change but does not change decisions. Set to auto only when you want it live (it then corrects decisions once validated on unseen passes); off = disabled"
   }
 }
