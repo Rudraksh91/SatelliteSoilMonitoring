@@ -7,7 +7,7 @@
 Contents: launchers for Raspberry Pi / Windows / Mac (a window with "Install" or "Run the demo"), the one-file Pi installer,
 and an offline copy of the app (every library and font downloaded and checked against the hashes the pages already pin).
 Needs internet once, at build time. Never includes the PERSONAL installer (it holds a secret command key)."""
-import argparse, base64, hashlib, io, json, re, shutil, subprocess, sys, tarfile, urllib.request
+import argparse, base64, hashlib, io, json, os, re, shutil, subprocess, sys, tarfile, urllib.request
 from datetime import datetime
 from pathlib import Path
 
@@ -126,7 +126,26 @@ def make_demo(demo):
 
 
 
-VOICES = {"en": "Tara", "hi": "Lekha"}            # macOS voices (Indian English, Hindi); there is no Gujarati voice, Gujarati has captions only
+VOICES = {"en": "Tara", "hi": "Lekha"}            # default macOS voices (Indian English, Hindi); there is no Gujarati voice, Gujarati has captions only
+
+
+def pick_voices():
+    """Prefer a Premium / Enhanced voice if one is installed (System Settings > Accessibility > Spoken Content > Manage Voices),
+    or the one named in AGRISAT_VOICE_EN / AGRISAT_VOICE_HI; otherwise the basic default above."""
+    chosen = dict(VOICES)
+    for lang, env in (("en", "AGRISAT_VOICE_EN"), ("hi", "AGRISAT_VOICE_HI")):
+        if os.environ.get(env):
+            chosen[lang] = os.environ[env]; continue
+        try:
+            out = subprocess.run(["say", "-v", "?"], capture_output=True, text=True).stdout
+        except OSError:
+            continue
+        loc = "en_IN" if lang == "en" else "hi_IN"
+        good = [l.split("  ")[0].strip() for l in out.splitlines() if loc in l and ("Premium" in l.split("  ")[0] or "Enhanced" in l.split("  ")[0])]
+        if good:
+            good.sort(key=lambda n: 0 if "Premium" in n else 1)
+            chosen[lang] = good[0]
+    return chosen
 SPOKEN = [("ESP32", "E S P thirty two"), ("LoRa", "Lora"), ("TERRA-CORE", "Terra Core"), ("AgriSat", "Agri Sat"), ("CAET, NAU, Dediapada", "C A E T, N A U, Dediapada"), ("Wi-Fi", "Wi Fi")]
 
 
@@ -141,29 +160,47 @@ def explainer_texts(html):
 
 
 def make_narration(demo):
-    """Spoken version of every caption (English + Hindi) with the macOS `say` voice; writes demo/audio/*.m4a and durations.json.
-    Skipped (captions only) when not on a Mac."""
-    if sys.platform != "darwin" or not shutil.which("say") or not shutil.which("afconvert"):
-        print("  narration skipped (needs macOS say + afconvert); the explainer will have captions only")
+    """Voice for the explainer. A language gets HUMAN recordings if usb_kit/voice/<lang>_01 ... _NN (.m4a/.mp3/.wav) are all there;
+    otherwise English and Hindi get the macOS `say` voice (slower pace, a pause after each sentence). Gujarati has no built-in voice,
+    so it stays captions-only until recordings are added. Writes demo/audio/*.m4a and durations.json. Needs macOS (say, afconvert)."""
+    if sys.platform != "darwin" or not shutil.which("afconvert"):
+        print("  narration skipped (needs macOS afconvert); the explainer will have captions only")
         return
     texts = explainer_texts((demo / "explainer.html").read_text())
     audio = demo / "audio"; shutil.rmtree(audio, ignore_errors=True); audio.mkdir()
-    durations = {}
-    for lang, voice in VOICES.items():
-        durations[lang] = []
-        for i, text in enumerate(texts[lang], 1):
-            spoken = text
-            for a, b2 in SPOKEN:
-                spoken = spoken.replace(a, b2)
-            aiff, m4a = audio / f"{lang}_{i:02d}.aiff", audio / f"{lang}_{i:02d}.m4a"
-            subprocess.run(["say", "-v", voice, "-o", str(aiff), spoken], check=True, capture_output=True)
-            subprocess.run(["afconvert", "-f", "m4af", "-d", "aac", "-b", "48000", str(aiff), str(m4a)], check=True, capture_output=True)
-            info = subprocess.run(["afinfo", str(m4a)], capture_output=True, text=True).stdout
-            sec = float(re.search(r"estimated duration: ([0-9.]+)", info).group(1))
-            durations[lang].append(round(sec, 2)); aiff.unlink()
+    durations, source = {}, {}
+    def duration(path):
+        info = subprocess.run(["afinfo", str(path)], capture_output=True, text=True).stdout
+        return round(float(re.search(r"estimated duration: ([0-9.]+)", info).group(1)), 2)
+    for lang in ("en", "hi", "gu"):
+        n = len(texts[lang])
+        human = []
+        for i in range(1, n + 1):
+            found = [f for ext in ("m4a", "mp3", "wav", "aiff") for f in [KIT / "voice" / f"{lang}_{i:02d}.{ext}"] if f.exists()]
+            human.append(found[0] if found else None)
+        if all(human):
+            durations[lang] = []
+            for i, src in enumerate(human, 1):
+                m4a = audio / f"{lang}_{i:02d}.m4a"
+                subprocess.run(["afconvert", "-f", "m4af", "-d", "aac", "-b", "64000", str(src), str(m4a)], check=True, capture_output=True)
+                durations[lang].append(duration(m4a))
+            source[lang] = "human recordings"
+        elif lang in VOICES and shutil.which("say"):
+            voice = pick_voices()[lang]
+            durations[lang] = []
+            rate = "165" if lang == "en" else "155"
+            for i, text in enumerate(texts[lang], 1):
+                spoken = text
+                for a, b2 in SPOKEN:
+                    spoken = spoken.replace(a, b2)
+                spoken = spoken.replace(". ", ". [[slnc 350]] ").replace("। ", "। [[slnc 350]] ").replace(": ", ": [[slnc 200]] ")
+                aiff, m4a = audio / f"{lang}_{i:02d}.aiff", audio / f"{lang}_{i:02d}.m4a"
+                subprocess.run(["say", "-v", voice, "-r", rate, "-o", str(aiff), spoken], check=True, capture_output=True)
+                subprocess.run(["afconvert", "-f", "m4af", "-d", "aac", "-b", "64000", str(aiff), str(m4a)], check=True, capture_output=True)
+                durations[lang].append(duration(m4a)); aiff.unlink()
+            source[lang] = f"macOS voice {voice}"
     (audio / "durations.json").write_text(json.dumps(durations))
-    print(f"  narration: {sum(len(v) for v in durations.values())} clips, {sum(p.stat().st_size for p in audio.glob('*.m4a')) // 1024} KB")
-
+    print("  narration: " + ", ".join(f"{k}: {v}" for k, v in source.items()) + f"; Gujarati: {'recordings' if 'gu' in source else 'captions only'}; {sum(p.stat().st_size for p in audio.glob('*.m4a')) // 1024} KB")
 
 def check_installer():
     """The Pi installer must contain the CURRENT, signed brain.py (and not a personal key)."""

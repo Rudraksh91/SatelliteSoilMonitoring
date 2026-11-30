@@ -63,7 +63,7 @@
 </head>
 <body>
 <div id="play">
-  <p>TERRA-CORE AgriSat</p><h1>HOW IT WORKS</h1><p id="len">about 100 seconds · captions + voice</p>
+  <p>TERRA-CORE AgriSat</p><h1>HOW IT WORKS</h1><p id="len">about two minutes · captions + voice</p>
   <button id="go">▶ Play</button>
 </div>
 <div id="stage"><svg id="art" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Animated explanation of the TERRA-CORE AgriSat app"></svg></div>
@@ -80,17 +80,17 @@
 /* ═════════ texts (captions = narration). Hindi and Gujarati should be checked by a native speaker. ═════════ */
 const T = {
  en: [
-  "Farmers decide when to irrigate mostly by guessing. Too little water hurts the crop; too much wastes water and energy.",
-  "TERRA-CORE watches every field from space. One satellite sees how green the crop is. A radar satellite sees through clouds.",
-  "Free weather data gives rain and evaporation. A global soil map gives the soil type. No sensors are needed in the ground.",
-  "Every day it keeps a water account for the root zone: rain and irrigation put water in; the crop and the sun take it out.",
-  "It runs that account 200 times with small differences, so every advice says how sure it is. Radar then checks the model and corrects it.",
-  "Every morning a cloud job runs by itself and publishes today's decision. No computer to switch on, and no person needed.",
-  "A Raspberry Pi controller receives the signed plan, opens one valve at a time, checks that water really flows, and shuts everything on any fault.",
-  "Fields can be kilometres away. A small radio at home talks to an ESP32 radio node at each valve over long-range LoRa signals. Every message is signed, and if the signal is lost the valve closes by itself within three minutes.",
-  "Farmers draw their own field on a phone, choose the crop, and get advice in English, Hindi or Gujarati: how much water, and how sure.",
-  "Everything starts in manual mode. Values are estimates until you measure them. Measure the flow, take a soil sample, log your irrigation, and confidence is earned.",
-  "TERRA-CORE AgriSat. Satellite guided smart irrigation, built at CAET, NAU, Dediapada."],
+  "Most farmers decide when to water by guessing. Too little water hurts the crop. Too much wastes water and electricity.",
+  "TERRA-CORE watches every field from space. One satellite sees how green the crop is. Another uses radar, so it can see even through clouds.",
+  "It also uses free weather data for rain and evaporation, and a world soil map for the soil type. You don't need any sensors in the ground.",
+  "Every day it keeps a simple water account for the roots. Rain and irrigation add water. The crop and the hot sun take it away.",
+  "It repeats this calculation two hundred times, each with small changes, so every advice also tells you how sure it is. Then the radar checks the results and corrects them.",
+  "Every morning, a cloud computer does this work by itself and publishes today's plan. You don't switch anything on, and nobody has to do it.",
+  "A Raspberry Pi controller reads this signed plan. It opens one valve at a time, checks that water is really flowing, and closes everything if anything goes wrong.",
+  "Fields can be kilometres away. So a small radio at home talks to a small radio node at each valve, using long-range LoRa signals. Every message is signed. And if the signal is lost, the valve closes by itself within three minutes.",
+  "Farmers can draw their own field on a phone and choose the crop. They get advice in English, Hindi or Gujarati: how much water to give, and how sure the system is.",
+  "Everything starts in manual mode, and the numbers are only estimates until you measure them. Measure the water flow, take a soil sample, and record your irrigation, and the confidence grows.",
+  "TERRA-CORE AgriSat. Smart irrigation guided by satellites. Built at CAET, NAU, Dediapada."],
  hi: [
   "किसान ज़्यादातर अंदाज़े से तय करते हैं कि सिंचाई कब करनी है। कम पानी से फसल को नुकसान होता है, और ज़्यादा पानी से पानी और बिजली बर्बाद होती है।",
   "टेरा-कोर अंतरिक्ष से हर खेत पर नज़र रखता है। एक उपग्रह बताता है कि फसल कितनी हरी है, और एक रडार उपग्रह बादलों के पार भी देखता है।",
@@ -104,17 +104,17 @@ const T = {
   "सब कुछ मैनुअल मोड में शुरू होता है। जब तक आप नापते नहीं, मान अनुमान हैं। बहाव नापें, मिट्टी का नमूना लें, सिंचाई दर्ज करें, और भरोसा कमाया जाता है।",
   "टेरा-कोर एग्रीसैट। उपग्रह की मदद से स्मार्ट सिंचाई, सीएईटी, एनएयू, देडियापाड़ा में बना।"],
  gu: [
-  "ખેડૂતો સિંચાઈ ક્યારે કરવી તે મોટે ભાગે અંદાજથી નક્કી કરે છે. ઓછું પાણી પાકને નુકસાન કરે છે, અને વધુ પાણી પાણી અને વીજળી વેડફે છે.",
-  "ટેરા-કોર અવકાશમાંથી દરેક ખેતર પર નજર રાખે છે. એક ઉપગ્રહ બતાવે છે કે પાક કેટલો લીલો છે, અને રડાર ઉપગ્રહ વાદળોની આરપાર પણ જુએ છે.",
-  "મફત હવામાન ડેટા વરસાદ અને બાષ્પીભવન આપે છે, અને વિશ્વનો માટીનો નકશો માટીનો પ્રકાર આપે છે. જમીનમાં કોઈ સેન્સરની જરૂર નથી.",
-  "દરરોજ તે મૂળ વિસ્તારનો પાણીનો હિસાબ રાખે છે: વરસાદ અને સિંચાઈથી પાણી આવે છે, પાક અને તડકો તેને લઈ જાય છે.",
-  "આ હિસાબ તે બસો વાર થોડા થોડા ફેરફાર સાથે ચલાવે છે, જેથી દરેક સલાહ કહે કે તે કેટલી પાક્કી છે. પછી રડાર મોડેલને ચકાસીને સુધારે છે.",
-  "દરરોજ સવારે ક્લાઉડ પર એક કામ જાતે ચાલે છે અને આજનો નિર્ણય તૈયાર કરે છે. કોઈ કમ્પ્યુટર ચાલુ કરવાનું નહીં, કોઈ માણસની જરૂર નહીં.",
-  "રાસ્પબેરી પાઈ કંટ્રોલર સહી કરેલી યોજના લે છે, એક સમયે એક વાલ્વ ખોલે છે, તપાસે છે કે પાણી ખરેખર વહે છે, અને કોઈ પણ ખામીમાં બધું બંધ કરી દે છે.",
-  "ખેતરો કિલોમીટર દૂર હોઈ શકે છે. ઘરે રાખેલો નાનો રેડિયો, દરેક વાલ્વ પાસેના ESP32 રેડિયો નોડ સાથે લાંબા અંતરના લોરા સંકેતોથી વાત કરે છે. દરેક સંદેશ પર સહી હોય છે, અને સંકેત તૂટે તો વાલ્વ ત્રણ મિનિટમાં જાતે બંધ થઈ જાય છે.",
-  "ખેડૂતો પોતાના ફોન પર પોતાનું ખેતર દોરે છે, પાક પસંદ કરે છે, અને અંગ્રેજી, હિન્દી કે ગુજરાતીમાં સલાહ મેળવે છે: કેટલું પાણી, અને કેટલી પાક્કી વાત.",
-  "બધું મેન્યુઅલ મોડમાં શરૂ થાય છે. તમે માપો નહીં ત્યાં સુધી મૂલ્યો અંદાજ છે. વહેણ માપો, માટીનો નમૂનો લો, સિંચાઈ નોંધો, અને ભરોસો કમાવાય છે.",
-  "ટેરા-કોર એગ્રીસેટ. ઉપગ્રહની મદદથી સ્માર્ટ સિંચાઈ, સીએઈટી, એનએયુ, દેડિયાપાડામાં બનાવેલું."]
+  "મોટા ભાગના ખેડૂતો પાણી ક્યારે આપવું તે અંદાજથી નક્કી કરે છે. પાણી ઓછું મળે તો પાકને નુકસાન થાય છે, અને વધારે મળે તો પાણી અને વીજળી બંને બગડે છે.",
+  "ટેરા-કોર અવકાશમાંથી દરેક ખેતર પર નજર રાખે છે. એક સેટેલાઇટ બતાવે છે કે પાક કેટલો લીલો છે. બીજો સેટેલાઇટ રડારથી કામ કરે છે, એટલે વાદળો હોય તો પણ જોઈ શકે છે.",
+  "વરસાદ અને બાષ્પીભવનની માહિતી મફત હવામાન ડેટામાંથી મળે છે, અને માટીનો પ્રકાર દુનિયાના માટીના નકશામાંથી. જમીનમાં કોઈ સેન્સર નાખવાની જરૂર નથી.",
+  "દરરોજ તે મૂળ સુધીની જમીનના પાણીનો સાદો હિસાબ રાખે છે. વરસાદ અને સિંચાઈથી પાણી ઉમેરાય છે, અને પાક તથા તડકો તેને ઓછું કરે છે.",
+  "આ હિસાબ તે બસો વાર થોડા થોડા ફેરફાર સાથે કરે છે, એટલે દરેક સલાહ સાથે એ પણ કહે છે કે તે કેટલી પાક્કી છે. પછી રડાર પરિણામ ચકાસીને તેને સુધારે છે.",
+  "દરરોજ સવારે ક્લાઉડ પરનું કમ્પ્યુટર જાતે આ કામ કરે છે અને આજની યોજના મૂકી દે છે. કંઈ ચાલુ કરવાની કે કોઈએ કરવાની જરૂર નથી.",
+  "રાસ્પબેરી પાઈ કંટ્રોલર આ સહી કરેલી યોજના વાંચે છે. તે એક સમયે એક જ વાલ્વ ખોલે છે, તપાસે છે કે પાણી ખરેખર વહે છે કે નહીં, અને કંઈ ગડબડ થાય તો બધું બંધ કરી દે છે.",
+  "ખેતરો કિલોમીટર દૂર હોઈ શકે છે. તેથી ઘરે રાખેલો નાનો રેડિયો, દરેક વાલ્વ પાસેના નાના રેડિયો નોડ સાથે લાંબા અંતરના લોરા સંકેતોથી વાત કરે છે. દરેક સંદેશ પર સહી હોય છે. અને સંકેત તૂટી જાય તો વાલ્વ ત્રણ મિનિટમાં જાતે બંધ થઈ જાય છે.",
+  "ખેડૂત પોતાના ફોન પર પોતાનું ખેતર દોરે છે અને પાક પસંદ કરે છે. તેને અંગ્રેજી, હિન્દી કે ગુજરાતીમાં સલાહ મળે છે: કેટલું પાણી આપવું, અને સિસ્ટમ કેટલી ખાતરીથી કહે છે.",
+  "બધું પહેલા મેન્યુઅલ મોડમાં શરૂ થાય છે, અને તમે માપો નહીં ત્યાં સુધી આંકડા ફક્ત અંદાજ છે. પાણીનું વહેણ માપો, માટીનો નમૂનો લો અને સિંચાઈ નોંધો, તો ભરોસો વધતો જાય છે.",
+  "ટેરા-કોર એગ્રીસેટ. ઉપગ્રહની મદદથી સ્માર્ટ સિંચાઈ. સીએઈટી, એનએયુ, દેડિયાપાડામાં બનાવેલ."]
 };
 const BASE = [9, 9, 9, 9, 10, 8, 10, 11, 10, 10, 6];            // seconds per scene if no narration length is known (longer narration stretches a scene)
 let rnd = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(11);
@@ -304,7 +304,7 @@ const SCENES = [
     const c = $('cap'); c.style.animation = 'none'; void c.offsetWidth; c.style.animation = ''; c.textContent = T[lang][idx];   // restart the fade-in for each caption
     [...dots.children].forEach((e, k) => e.firstChild.style.transform = 'scaleX(' + (k < idx ? 1 : 0) + ')');
     aud.pause();
-    if (voice && lang !== 'gu') { aud.src = audioFor(idx); aud.currentTime = 0; if (!paused) aud.play().catch(() => {}); } else aud.removeAttribute('src');
+    if (voice && (durs[lang] || []).length) { aud.src = audioFor(idx); aud.currentTime = 0; if (!paused) aud.play().catch(() => {}); } else aud.removeAttribute('src');
     const at = parseFloat(q.get('at'));                      // debug / screenshots: ?scene=N&at=SECONDS freezes the scene at that moment
     if (!isNaN(at)) { paused = true; $('cap').style.animation = 'none'; document.querySelectorAll('#art *').forEach(() => {}); art.getAnimations({ subtree: true }).forEach(a => { try { a.pause(); a.currentTime = at * 1000; } catch (e) {} }); }
     applyPause();
