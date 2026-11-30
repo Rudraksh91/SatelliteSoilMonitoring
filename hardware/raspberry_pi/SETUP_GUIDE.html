@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TERRA-CORE AgriSat · Raspberry Pi setup guide</title>
+<style>
+  @page { size: A4; margin: 14mm 13mm; }
+  :root { --ink:#17221b; --dim:#55645b; --green:#1f8a50; --soft:#eef6f0; --line:#cfdcd2; --warn:#b3261e; --warnbg:#fdecea; --tipbg:#fff7e0; --tip:#8a6100; }
+  * { box-sizing:border-box; }
+  body { margin:0; color:var(--ink); background:#f4f7f5; font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif; }
+  .page { max-width:900px; margin:0 auto; padding:28px 30px 60px; background:#fff; }
+  h1 { margin:0; font-size:30px; letter-spacing:.02em; color:var(--green); }
+  h1 small { display:block; font-size:14px; letter-spacing:.3em; color:var(--dim); margin-top:2px; font-weight:600; }
+  h2 { margin:34px 0 8px; padding:8px 12px; background:var(--green); color:#fff; font-size:19px; border-radius:6px; break-after:avoid; }
+  h3 { margin:20px 0 6px; font-size:16px; color:var(--green); break-after:avoid; }
+  p { margin:6px 0; } ul, ol { margin:6px 0 6px 22px; padding:0; }
+  code, kbd { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:13px; background:#eef1ef; padding:1px 5px; border-radius:4px; }
+  pre { background:#13201a; color:#d8f5e3; padding:10px 14px; border-radius:6px; font:13px/1.5 ui-monospace,Menlo,Consolas,monospace; overflow:auto; white-space:pre-wrap; break-inside:avoid; }
+  table { border-collapse:collapse; width:100%; margin:8px 0; font-size:14px; break-inside:avoid; }
+  th, td { border:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top; }
+  th { background:var(--soft); }
+  .box { padding:9px 13px; border-radius:6px; margin:10px 0; break-inside:avoid; border-left:5px solid; }
+  .warn { background:var(--warnbg); border-color:var(--warn); } .warn b:first-child { color:var(--warn); }
+  .tip  { background:var(--tipbg); border-color:#e3b341; } .tip b:first-child { color:var(--tip); }
+  .info { background:var(--soft); border-color:var(--green); }
+  .step { margin:10px 0; padding:8px 12px 8px 14px; border:1px solid var(--line); border-radius:8px; break-inside:avoid; }
+  .step > b.n { display:inline-block; min-width:26px; text-align:center; background:var(--green); color:#fff; border-radius:50%; margin-right:6px; }
+  .cb::before { content:"\2610\00a0"; font-size:17px; }
+  .cb { margin:4px 0; list-style:none; }
+  li.cb { margin-left:-18px; }
+  span.cb { margin-left:10px; white-space:nowrap; }
+  .fill { display:inline-block; min-width:170px; border-bottom:1.5px solid #333; height:1.15em; vertical-align:bottom; }
+  .fill.s { min-width:80px; } .fill.l { min-width:300px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:6px 24px; }
+  .cover { border:2px solid var(--green); border-radius:10px; padding:16px 18px; margin:14px 0 6px; }
+  .toc a { color:var(--green); text-decoration:none; } .toc li { margin:2px 0; }
+  svg { max-width:100%; height:auto; display:block; margin:8px auto; break-inside:avoid; }
+  .noprint button { font:inherit; padding:8px 14px; border-radius:8px; border:1px solid var(--green); background:var(--green); color:#fff; cursor:pointer; }
+  footer { margin-top:30px; font-size:12px; color:var(--dim); border-top:1px solid var(--line); padding-top:8px; }
+  @media print { body { background:#fff; font-size:12.5px; } .page { padding:0; max-width:none; } .noprint { display:none; } h2 { break-before:auto; } .pb { break-before:page; } }
+  @media (max-width:640px) { .grid2 { grid-template-columns:1fr; } .page { padding:16px; } }
+</style>
+</head>
+<body>
+<div class="page">
+
+<h1>TERRA-CORE AgriSat<small>RASPBERRY PI SETUP GUIDE · STEP BY STEP</small></h1>
+<p class="noprint"><button onclick="window.print()">Print this guide / save as PDF</button></p>
+
+<div class="cover">
+  <b>Installation record</b> (fill in as you go)
+  <div class="grid2" style="margin-top:8px">
+    <div>Site / farm name: <span class="fill"></span></div><div>Date: <span class="fill s"></span></div>
+    <div>Installer: <span class="fill"></span></div><div>Phone: <span class="fill"></span></div>
+    <div>Raspberry Pi model: <span class="fill"></span></div><div>Pi hostname: <span class="fill"></span></div>
+    <div>Valve supply (12 V DC / 24 V DC / 24 V AC): <span class="fill s"></span></div><div>Number of zones: <span class="fill s"></span></div>
+    <div>Wi-Fi network: <span class="fill"></span></div><div>Farm ID: <span class="fill"></span></div>
+  </div>
+  <p style="margin-top:8px"><b>COMMAND KEY</b> (secret, shown once during install; keep this sheet locked away): <span class="fill l"></span></p>
+</div>
+
+<h3>Contents</h3>
+<ol class="toc">
+  <li><a href="#s0">Before you start: parts, tools, safety</a></li>
+  <li><a href="#s1">Part A: prepare the Raspberry Pi</a></li>
+  <li><a href="#s2">Part B: wiring (power OFF)</a></li>
+  <li><a href="#s3">Part C: install the TERRA-CORE software</a></li>
+  <li><a href="#s4">Part D: settings and farm values</a></li>
+  <li><a href="#s5">Part E: commissioning tests (pump disconnected)</a></li>
+  <li><a href="#s6">Part F: connect the dashboard</a></li>
+  <li><a href="#s7">Part G: go live</a></li>
+  <li><a href="#s8">Part H: faraway zones with ESP32 + LoRa (optional)</a></li>
+  <li><a href="#s9">Part I: every-day use, problems and fixes</a></li>
+  <li><a href="#s10">Handover sheet, pin map and command list</a></li>
+</ol>
+
+<h2 id="s0">Before you start</h2>
+<div class="box warn"><b>Safety. </b>Valves and pumps use electricity and water together. Switch the supply OFF before touching any wire. A pump on mains power (230 V) must be wired by a qualified electrician: this guide covers only the low-voltage valve circuit and the Pi. Fit a fuse in the valve supply and an emergency-stop button. Do not trust software alone to stop water.</div>
+
+<h3>Parts checklist</h3>
+<div class="grid2"><ul>
+  <li class="cb">Raspberry Pi 3 / 4 / Zero 2 W with 5 V power supply (official, 2.5 A or more)</li>
+  <li class="cb">microSD card, 16 GB or more (good brand)</li>
+  <li class="cb">Relay board, <b>active-high</b>, opto-isolated, 3 channels (or more)</li>
+  <li class="cb">Solenoid valves (one per zone) and their power supply</li>
+  <li class="cb">Fuse and fuse holder for the valve supply</li>
+  <li class="cb">Emergency-stop button with <b>two normally-closed contacts</b></li>
+</ul><ul>
+  <li class="cb">Flow sensor (YF-S201 or similar), two resistors 10 k and 20 k, optional</li>
+  <li class="cb">Flyback diodes (1N4007) for DC valves</li>
+  <li class="cb">Jumper wires (female–female), screw terminals, cable glands</li>
+  <li class="cb">Weatherproof box (IP65 or better)</li>
+  <li class="cb">This pendrive (TERRA-CORE) or a copy of <code>install_agrisat_pi.sh</code></li>
+  <li class="cb">Measuring bucket or jug, a phone for a timer</li>
+</ul></div>
+<p>Tools: small screwdrivers, wire strippers, multimeter, a laptop or a monitor + keyboard for the Pi.</p>
+
+<h2 id="s1" class="pb">Part A · Prepare the Raspberry Pi</h2>
+<div class="step"><b class="n">A1</b> <b>Write the system to the SD card.</b> On a laptop install <i>Raspberry Pi Imager</i> (raspberrypi.com/software). Choose <b>Raspberry Pi OS Lite (64-bit)</b> (or the Desktop version if you want a screen). Click the settings (gear) icon and set:
+  <ul><li>hostname: <code>terracore</code></li><li>a user name and a password (write them on the record above)</li><li>your Wi-Fi name and password, and your country</li><li>turn on <b>SSH</b> (password)</li></ul>
+  Write the card. <span class="cb"></span></div>
+<div class="step"><b class="n">A2</b> <b>First boot.</b> Put the card in the Pi, connect power, wait about two minutes. On your laptop (same Wi-Fi) open a terminal and connect: <pre>ssh YOURUSER@terracore.local</pre> (Windows 10/11 also has <code>ssh</code> in PowerShell.) <span class="cb"></span></div>
+<div class="step"><b class="n">A3</b> <b>Update and check the clock.</b> The Pi has no battery clock; it needs internet to know the time.
+<pre>sudo apt update &amp;&amp; sudo apt full-upgrade -y
+timedatectl</pre>
+  <p>Check the line <code>System clock synchronized: yes</code> and the time zone. For India set it with <code>sudo timedatectl set-timezone Asia/Kolkata</code>. <span class="cb"></span></p></div>
+<div class="step"><b class="n">A4</b> <b>Shut down and wait for wiring.</b> <code>sudo shutdown now</code>, wait until the green light stops blinking, then unplug the power. <span class="cb"></span></div>
+
+<h2 id="s2" class="pb">Part B · Wiring (Pi unplugged, valve supply OFF)</h2>
+<p>The Pi uses these pins (BCM numbers; the number in brackets is the <b>physical</b> pin on the 40-pin header, counted from the corner nearest the SD card).</p>
+<table>
+<tr><th>What</th><th>Pi pin</th><th>Goes to</th></tr>
+<tr><td>Relay board power</td><td>5 V (pin 2) and GND (pin 6)</td><td>relay board VCC and GND</td></tr>
+<tr><td>Relay for zone 1</td><td>GPIO23 (pin 16)</td><td>relay board IN1</td></tr>
+<tr><td>Relay for zone 2</td><td>GPIO24 (pin 18)</td><td>relay board IN2</td></tr>
+<tr><td>Relay for zone 3</td><td>GPIO25 (pin 22)</td><td>relay board IN3</td></tr>
+<tr><td>Flow sensor signal (optional)</td><td>GPIO16 (pin 36), via a divider</td><td>sensor signal wire; + to 5 V, − to GND</td></tr>
+<tr><td>Emergency-stop input (optional)</td><td>GPIO21 (pin 40) and GND (pin 39)</td><td>the <b>second</b> contact of the E-stop (normally closed)</td></tr>
+<tr><td>Status LED (optional)</td><td>GPIO26 (pin 37) and GND</td><td>LED with a 330 Ω resistor</td></tr>
+</table>
+
+<svg viewBox="0 0 960 600" role="img" aria-label="Wiring diagram: Raspberry Pi, relay board, valves, flow sensor and emergency stop" font-family="system-ui,Arial,sans-serif" font-size="13">
+  <rect width="960" height="600" fill="#fbfdfb" stroke="#cfdcd2"/>
+  <!-- Raspberry Pi -->
+  <rect x="20" y="40" width="190" height="440" rx="10" fill="#1f8a50" stroke="#14653a" stroke-width="2"/>
+  <text x="115" y="30" text-anchor="middle" font-weight="700" font-size="15">Raspberry Pi (header pins)</text>
+  <g fill="#fff" font-size="12.5">
+    <text x="32" y="82">Pin 2   5 V</text><text x="32" y="132">Pin 6   GND</text><text x="32" y="182">Pin 16  GPIO23</text><text x="32" y="232">Pin 18  GPIO24</text><text x="32" y="282">Pin 22  GPIO25</text>
+    <text x="32" y="342">Pin 36  GPIO16</text><text x="32" y="392">Pin 39  GND</text><text x="32" y="432">Pin 40  GPIO21</text><text x="32" y="466">Pin 34  GND</text>
+  </g>
+  <g fill="#fff"><circle cx="210" cy="78" r="5"/><circle cx="210" cy="128" r="5"/><circle cx="210" cy="178" r="5"/><circle cx="210" cy="228" r="5"/><circle cx="210" cy="278" r="5"/><circle cx="210" cy="338" r="5"/><circle cx="210" cy="388" r="5"/><circle cx="210" cy="428" r="5"/><circle cx="210" cy="462" r="5"/></g>
+  <!-- relay board -->
+  <rect x="330" y="40" width="190" height="300" rx="8" fill="#e6eef9" stroke="#2c5aa0" stroke-width="2"/>
+  <text x="425" y="30" text-anchor="middle" font-weight="700" font-size="15">Relay board (active-high)</text>
+  <g font-size="12.5" fill="#12305c"><text x="342" y="82">VCC</text><text x="342" y="132">GND</text><text x="342" y="182">IN1</text><text x="342" y="232">IN2</text><text x="342" y="282">IN3</text>
+    <text x="448" y="170">COM1 · NO1</text><text x="448" y="220">COM2 · NO2</text><text x="448" y="270">COM3 · NO3</text></g>
+  <!-- signal wires -->
+  <g fill="none" stroke-width="3">
+    <path d="M215 78 H330" stroke="#d33"/><path d="M215 128 H330" stroke="#222"/>
+    <path d="M215 178 H330" stroke="#1a9e4a"/><path d="M215 228 H330" stroke="#1a9e4a"/><path d="M215 278 H330" stroke="#1a9e4a"/>
+  </g>
+  <text x="270" y="72" text-anchor="middle" fill="#d33" font-size="11">red</text><text x="270" y="122" text-anchor="middle" fill="#222" font-size="11">black</text>
+  <!-- valves -->
+  <g>
+    <rect x="640" y="150" width="130" height="44" rx="8" fill="#fff3d6" stroke="#b9790a" stroke-width="2"/><text x="705" y="178" text-anchor="middle">Valve 1</text>
+    <rect x="640" y="200" width="130" height="44" rx="8" fill="#fff3d6" stroke="#b9790a" stroke-width="2"/><text x="705" y="228" text-anchor="middle">Valve 2</text>
+    <rect x="640" y="250" width="130" height="44" rx="8" fill="#fff3d6" stroke="#b9790a" stroke-width="2"/><text x="705" y="278" text-anchor="middle">Valve 3</text>
+  </g>
+  <g fill="none" stroke="#e07b00" stroke-width="3"><path d="M520 172 H640"/><path d="M520 222 H640"/><path d="M520 272 H640"/>
+    <path d="M770 172 H800 V380 H600"/><path d="M770 222 H800"/><path d="M770 272 H800"/></g>
+  <text x="580" y="166" fill="#a55a00" font-size="11">NO → valve</text>
+  <!-- supply line -->
+  <rect x="640" y="400" width="110" height="38" rx="6" fill="#fde0d8" stroke="#b3261e" stroke-width="2"/><text x="695" y="424" text-anchor="middle">Valve supply</text>
+  <rect x="790" y="400" width="60" height="38" rx="6" fill="#fff" stroke="#333" stroke-width="2"/><text x="820" y="424" text-anchor="middle">Fuse</text>
+  <rect x="640" y="470" width="150" height="46" rx="8" fill="#fdecea" stroke="#b3261e" stroke-width="3"/><text x="715" y="490" text-anchor="middle" font-weight="700">E-stop contact A</text><text x="715" y="507" text-anchor="middle" font-size="11">(normally closed, in the supply)</text>
+  <g fill="none" stroke="#e07b00" stroke-width="3"><path d="M640 419 H570 V320 H500 V172"/><path d="M500 222 V172"/><path d="M500 272 V222"/>
+    <path d="M750 419 H790"/><path d="M850 419 H900 V493 H790"/><path d="M640 493 H560 V430"/></g>
+  <text x="525" y="312" fill="#a55a00" font-size="11">supply → all COM terminals</text>
+  <!-- flow sensor + estop input -->
+  <rect x="330" y="400" width="190" height="70" rx="8" fill="#e8f7fb" stroke="#1782a0" stroke-width="2"/><text x="425" y="424" text-anchor="middle" font-weight="700">Flow sensor</text><text x="425" y="444" text-anchor="middle" font-size="11.5">+ to 5 V · − to GND · signal →10k→GPIO16</text><text x="425" y="460" text-anchor="middle" font-size="11.5">and 20k from GPIO16 to GND</text>
+  <path d="M215 338 H260 V435 H330" fill="none" stroke="#1782a0" stroke-width="3"/>
+  <rect x="40" y="520" width="320" height="44" rx="8" fill="#fdecea" stroke="#b3261e" stroke-width="2"/><text x="200" y="539" text-anchor="middle" font-weight="700">E-stop contact B → Pi input</text><text x="200" y="555" text-anchor="middle" font-size="11.5">between GPIO21 (pin 40) and GND (pin 39)</text>
+  <path d="M215 428 H250 V542 H360" fill="none" stroke="#b3261e" stroke-width="3"/>
+  <text x="480" y="584" fill="#55645b" font-size="11.5" text-anchor="middle">Colours: red = 5 V, black = GND, green = relay signals, orange = valve supply, blue = flow, dark red = emergency stop</text>
+</svg>
+
+<div class="step"><b class="n">B1</b> <b>Mount the Pi and relay board</b> in the box, away from water. Cable glands for every wire that leaves the box. <span class="cb"></span></div>
+<div class="step"><b class="n">B2</b> <b>Relay power and signals.</b> Pi pin 2 → relay VCC, Pi pin 6 → relay GND, GPIO23/24/25 → IN1/IN2/IN3 (see table). <span class="cb"></span>
+  <div class="box warn"><b>Use an active-high relay board. </b>An active-low board switches ON while the Pi is starting. If you only have active-low boards, read <code>HARDWARE.md</code> first.</div></div>
+<div class="step"><b class="n">B3</b> <b>Valve circuit</b> (supply OFF): valve supply + → fuse → <b>E-stop contact A</b> → join all three relay <b>COM</b> terminals. Each relay <b>NO</b> terminal → its valve → supply return (−). For DC valves fit a flyback diode across each valve (stripe/cathode to +). <span class="cb"></span></div>
+<div class="step"><b class="n">B4</b> <b>Emergency stop input.</b> Contact B of the same button between pin 40 (GPIO21) and pin 39 (GND). Pressed <b>or a cut wire</b> reads as "stop". <span class="cb"></span></div>
+<div class="step"><b class="n">B5</b> <b>Flow sensor (optional but recommended).</b> Red wire to 5 V (pin 4), black to GND (pin 34). The signal wire goes through a 10 kΩ resistor to GPIO16 (pin 36), and a 20 kΩ resistor from GPIO16 to GND. This lowers 5 V pulses to 3.3 V so the Pi pin is not damaged. Install the sensor in the pipe after the valves, arrow in the water direction. <span class="cb"></span></div>
+<div class="step"><b class="n">B6</b> <b>Check before power.</b>
+  <ul><li class="cb">no bare wire touches another; supply polarity correct</li><li class="cb">fuse fitted (rated a little above the total valve current)</li><li class="cb">multimeter: no short between 5 V and GND (pin 2 / pin 6)</li><li class="cb">E-stop released; every valve closed by hand if it has a manual lever</li></ul></div>
+
+<h2 id="s3" class="pb">Part C · Install the TERRA-CORE software</h2>
+<div class="step"><b class="n">C1</b> <b>Power the Pi</b> (valve supply still OFF) and connect: <pre>ssh YOURUSER@terracore.local</pre> <span class="cb"></span></div>
+<div class="step"><b class="n">C2</b> <b>Get the installer.</b> Choose one:
+  <ul><li><b>From the TERRA-CORE pendrive:</b> plug it into the Pi. It appears under <code>/media/YOURUSER/TERRA-CORE</code>. The installer is <code>installer/install_agrisat_pi.sh</code> on the drive.</li>
+  <li><b>Over the network:</b> from your laptop <code>scp install_agrisat_pi.sh YOURUSER@terracore.local:~/</code></li></ul><span class="cb"></span></div>
+<div class="step"><b class="n">C3</b> <b>Run the installer</b> (needs internet, takes a few minutes):
+<pre>sudo bash /media/YOURUSER/TERRA-CORE/installer/install_agrisat_pi.sh
+# or, if you copied it:   sudo bash ~/install_agrisat_pi.sh</pre>
+  At the end it prints a <b>COMMAND KEY</b> (long letters and digits). <b>Write it on the record sheet now.</b> It is shown once; you can show it later with <code>sudo agrisat key</code>. <span class="cb"></span></div>
+<div class="step"><b class="n">C4</b> <b>Check it is running:</b> <pre>sudo agrisat status</pre> You should see <code>active (running)</code>. The Pi starts in <b>MANUAL</b> mode: it will not irrigate by itself yet. <span class="cb"></span></div>
+<div class="box info"><b>What was installed. </b>A service that starts at every boot, closes all valves on any stop or crash, fetches the daily decision from the cloud job, accepts only signed commands, and updates itself with signed updates only. Nothing else is needed on the Pi.</div>
+
+<h2 id="s4" class="pb">Part D · Settings and farm values</h2>
+<div class="step"><b class="n">D1</b> <b>Open the settings file:</b> <pre>sudo agrisat edit</pre> Check these lines (the defaults match the wiring above):
+<table><tr><th>Line</th><th>Meaning</th><th>Your value</th></tr>
+<tr><td><code>AGRISAT_VALVE_PINS=23,24,25</code></td><td>relay pins for zone 1, 2, 3</td><td><span class="fill s"></span></td></tr>
+<tr><td><code>AGRISAT_RELAY_ACTIVE_HIGH=1</code></td><td>1 = active-high relay board</td><td><span class="fill s"></span></td></tr>
+<tr><td><code>AGRISAT_FLOW_PIN=16</code></td><td>remove the leading <code>#</code> if you fitted the flow sensor</td><td><span class="fill s"></span></td></tr>
+<tr><td><code>AGRISAT_FLOW_PULSES_PER_L=450</code></td><td>pulses per litre; you will measure it in Part E</td><td><span class="fill s"></span></td></tr>
+<tr><td><code>AGRISAT_ESTOP_PIN=21</code></td><td>remove the <code>#</code> if you fitted the E-stop input</td><td><span class="fill s"></span></td></tr>
+<tr><td><code>AGRISAT_START_HOUR=8</code></td><td>earliest hour (India time) the day's run may start</td><td><span class="fill s"></span></td></tr></table>
+  Save (Ctrl+O, Enter, Ctrl+X) and restart: <code>sudo agrisat restart</code>. <span class="cb"></span></div>
+<div class="step"><b class="n">D2</b> <b>Farm values for the daily decision.</b> The cloud job needs real numbers instead of estimates. Measure them and give them to the project owner, who enters them in <code>config/farm_config.json</code> in the GitHub project:
+<table><tr><th>Item</th><th>How to get it</th><th>Zone 1</th><th>Zone 2</th><th>Zone 3</th></tr>
+<tr><td>Area (m²)</td><td>measure length × width, or the farmer app</td><td><span class="fill s"></span></td><td><span class="fill s"></span></td><td><span class="fill s"></span></td></tr>
+<tr><td>Water flow (litres per hour)</td><td>bucket test in Part E</td><td><span class="fill s"></span></td><td><span class="fill s"></span></td><td><span class="fill s"></span></td></tr>
+<tr><td>Soil moisture on a known day</td><td>one soil sample or probe reading, then fill, wait, record the date</td><td colspan="3"><span class="fill l"></span> date <span class="fill s"></span></td></tr></table>
+  Until area and flow are entered, the daily decision says <code>calibrated: false</code>. <span class="cb"></span></div>
+
+<h2 id="s5" class="pb">Part E · Commissioning tests (<u>pump disconnected</u>)</h2>
+<div class="box warn"><b>Do every test with the pump unplugged or the main pipe valve closed.</b> Keep your hand near the E-stop.</div>
+<div class="step"><b class="n">E1</b> <b>Switch the valve supply ON</b> (fuse in, E-stop released). <span class="cb"></span></div>
+<div class="step"><b class="n">E2</b> <b>Valve click test.</b> <pre>sudo agrisat test</pre> It opens zone 1, then 2, then 3 for 8 seconds each and prints the result. Listen for each valve click and check that the right valve moves. Everything must end with <code>all relays are OFF</code>. <span class="cb"></span></div>
+<div class="step"><b class="n">E3</b> <b>Emergency stop test.</b> Start a long test (<code>sudo agrisat test 60</code>) and press the E-stop: the valve must close at once. Release it and check that the Pi is back in manual mode (AUTO off). <span class="cb"></span></div>
+<div class="step"><b class="n">E4</b> <b>Flow sensor test and calibration</b> (pump connected only for this step, outlet into a bucket, or ask the owner to supervise):
+  <ol><li>Run <code>sudo agrisat test 60</code> with one zone's water going into a measuring bucket.</li>
+  <li>Read the pulses printed for that zone, and the litres in the bucket. <b>Pulses per litre = pulses ÷ litres.</b> Example: 5400 pulses and 12 litres → 450.</li>
+  <li>Put the number in <code>AGRISAT_FLOW_PULSES_PER_L</code> (Part D), restart, repeat once. The printed litres should now match the bucket.</li></ol>
+  <p>Also note the zone's real flow for Part D: litres in the bucket × 60 ÷ seconds = litres per minute; × 60 again = litres per hour.</p><span class="cb"></span></div>
+<h3>Commissioning record</h3>
+<table>
+<tr><th>Zone</th><th>Pin</th><th>Click heard</th><th>Right valve</th><th>Pulses / 60 s</th><th>Litres (bucket)</th><th>L/min</th><th>Pass</th></tr>
+<tr><td>1</td><td>GPIO23</td><td>☐</td><td>☐</td><td><span class="fill s"></span></td><td><span class="fill s"></span></td><td><span class="fill s"></span></td><td>☐</td></tr>
+<tr><td>2</td><td>GPIO24</td><td>☐</td><td>☐</td><td><span class="fill s"></span></td><td><span class="fill s"></span></td><td><span class="fill s"></span></td><td>☐</td></tr>
+<tr><td>3</td><td>GPIO25</td><td>☐</td><td>☐</td><td><span class="fill s"></span></td><td><span class="fill s"></span></td><td><span class="fill s"></span></td><td>☐</td></tr>
+<tr><td colspan="3">E-stop closes valve ☐</td><td colspan="3">AUTO off after E-stop ☐</td><td colspan="2">Date: <span class="fill s"></span></td></tr>
+</table>
+
+<h2 id="s6" class="pb">Part F · Connect the dashboard</h2>
+<div class="step"><b class="n">F1</b> Open the TERRA-CORE site (<code>https://rudraksh91.github.io/SatelliteSoilMonitoring/?campus=1</code>) on a phone or laptop. <span class="cb"></span></div>
+<div class="step"><b class="n">F2</b> Tap <b>CMD KEY</b> and type the command key from the record sheet. It is stored only in that browser. <span class="cb"></span></div>
+<div class="step"><b class="n">F3</b> Check that the Pi shows as <b>online</b>. Open and close a zone by hand from the dashboard (pump disconnected). Each action must click the valve and show on screen. <span class="cb"></span></div>
+<div class="box tip"><b>Tip. </b>If a command does nothing, the key is wrong or the Pi clock is wrong (commands older than 2 minutes are refused). Check with <code>timedatectl</code>.</div>
+
+<h2 id="s7" class="pb">Part G · Go live</h2>
+<div class="step"><b class="n">G1</b> Reconnect the pump and open the main valve. Do a <b>10-minute manual run</b> of zone 1 from the dashboard; watch the flow (L/min) and check there is no leak. Repeat for zones 2 and 3. <span class="cb"></span></div>
+<div class="step"><b class="n">G2</b> <b>Decide how the Pi may irrigate by itself.</b> By default it will not run while the daily decision says <code>calibrated: false</code>. Two choices:
+  <ul><li><b>Preferred:</b> finish Part D2 (area, flow, soil sample); the project owner updates the config; then it runs on real values.</li>
+  <li><b>Temporary:</b> ask the owner to allow estimates: set <code>AGRISAT_REQUIRE_CALIBRATED=0</code> in <code>sudo agrisat edit</code>. Every zone is then limited to 30 minutes per day (<code>AGRISAT_UNCALIBRATED_MAX_MIN=30</code>).</li></ul><span class="cb"></span></div>
+<div class="step"><b class="n">G3</b> <b>Switch AUTO on</b> from the dashboard (AUTO switch) or <code>sudo agrisat auto on</code> (starts in AUTO after every reboot). The Pi then follows the daily decision, runs one zone at a time and reports confirmed runs back. To go back: <code>sudo agrisat auto off</code>. <span class="cb"></span></div>
+<div class="step"><b class="n">G4</b> <b>Watch the first three days.</b> Each morning check <code>sudo agrisat logs</code>: runs started, flow confirmed, no <code>NO_FLOW</code> or <code>LEAK</code> lines. <span class="cb"></span></div>
+
+<h2 id="s8" class="pb">Part H · Faraway zones with ESP32 + LoRa (optional)</h2>
+<p>If a field is too far for a cable, a small ESP32 LoRa node switches its valve and talks to the Pi through an ESP32 LoRa modem on the Pi's USB port. Full detail: <code>hardware/esp32/README.md</code>. Nodes close their valve by themselves if the radio link is lost for 3 minutes.</p>
+<div class="step"><b class="n">H1</b> <b>Install the Arduino IDE</b> on a laptop, add the board package <i>ESP32 by Espressif</i> and the library <i>LoRa by Sandeep Mistry</i>. <span class="cb"></span></div>
+<div class="step"><b class="n">H2</b> <b>Modem:</b> open <code>terra_lora_modem.ino</code>, check <code>lora_config.h</code> (frequency 866 MHz is the licence-free band in India; check your own country's rules), upload to an ESP32 LoRa board with its antenna fitted, plug that board into the Pi. <span class="cb"></span></div>
+<div class="step"><b class="n">H3</b> <b>Get a LoRa key on the Pi:</b> <pre>sudo agrisat lora-key</pre> Write it here: <span class="fill l"></span> <span class="cb"></span></div>
+<div class="step"><b class="n">H4</b> <b>Each node:</b> wire it as in the ESP32 guide (relay with a 10 kΩ pull-down, optional flow sensor and E-stop), upload <code>terra_lora_node.ino</code>, open the Serial Monitor (115200) and type
+<pre>set node 2
+set key PASTE-THE-64-CHARACTER-KEY
+set flow 33 450        (only if a flow sensor is fitted)
+show</pre><span class="cb"></span></div>
+<div class="step"><b class="n">H5</b> <b>Tell the Pi which zones are remote:</b> <code>sudo agrisat edit</code> → remove <code>#</code> and set <code>AGRISAT_LORA_ZONES=2,3</code> (your zone numbers), check <code>AGRISAT_LORA_PORT=/dev/ttyUSB0</code>, then <code>sudo agrisat restart</code>. <span class="cb"></span></div>
+<div class="step"><b class="n">H6</b> <b>Test at the real distance, valve disconnected first:</b> run <code>sudo agrisat test</code>; the far valve must click. Then repeat with the valve connected. Record the signal level (RSSI) shown in the logs: <span class="fill s"></span> <span class="cb"></span></div>
+
+<h2 id="s9" class="pb">Part I · Every-day use, problems and fixes</h2>
+<table>
+<tr><th>Problem</th><th>Likely cause</th><th>What to do</th></tr>
+<tr><td>Relay clicks but no water</td><td>pump off, main valve shut, valve supply off, blocked filter</td><td>check the pump and supply; with a flow sensor the Pi closes the zone after about 80 s (<code>NO_FLOW</code> in the logs)</td></tr>
+<tr><td>Nothing happens on <code>agrisat test</code></td><td>wrong pins, relay board not powered, active-low board</td><td>check Part B; <code>sudo agrisat edit</code> pins; see <code>HARDWARE.md</code></td></tr>
+<tr><td>Dashboard says offline or ignores commands</td><td>wrong key, Pi not on Wi-Fi, wrong time</td><td><code>sudo agrisat key</code>; <code>ping</code> the router; <code>timedatectl</code></td></tr>
+<tr><td>Flow shows 0 although water flows</td><td>sensor wired wrong, no divider fault, wrong pin</td><td>check the 10 k / 20 k divider, <code>AGRISAT_FLOW_PIN</code>, sensor arrow direction</td></tr>
+<tr><td>Valve will not open, logs say E-stop</td><td>E-stop pressed or its wire cut</td><td>release or repair it; then switch AUTO on again</td></tr>
+<tr><td>It does not irrigate in AUTO</td><td>decision is <code>calibrated: false</code>, rain forecast, decision older than 48 h, start hour not reached</td><td>see Part G2; <code>sudo agrisat logs</code> says why</td></tr>
+<tr><td>Leak alert</td><td>water flows while every valve is closed</td><td>stuck valve or leaking pipe: close the main valve and inspect</td></tr>
+<tr><td>Remote zone does not answer</td><td>antenna, distance, wrong key or frequency</td><td>antenna fitted? same key on node and Pi? same <code>lora_config.h</code> on modem and node? the node closes the valve by itself if the link is lost</td></tr>
+</table>
+<p><b>After a power cut</b> the Pi starts in MANUAL (valves closed). If you want it to resume AUTO, run <code>sudo agrisat auto on</code> once.</p>
+
+<h2 id="s10" class="pb">Handover sheet</h2>
+<ul>
+<li class="cb">All wiring checked twice; box closed; cable glands tight</li>
+<li class="cb">Click test, E-stop test and flow calibration done and written in the commissioning record</li>
+<li class="cb">Command key written on the record sheet and given to the owner in person</li>
+<li class="cb">Dashboard shows the Pi online and manual open/close works</li>
+<li class="cb">Area, flow and soil-sample values given to the project owner for the config</li>
+<li class="cb">Owner shown: how to press the E-stop, how to switch AUTO off, who to call</li>
+</ul>
+<div class="grid2" style="margin-top:12px"><div>Installer signature: <span class="fill"></span></div><div>Owner signature: <span class="fill"></span></div></div>
+
+<h3>Command list (type with <code>sudo</code>)</h3>
+<table>
+<tr><td><code>agrisat status</code></td><td>is it running, which version</td><td><code>agrisat logs</code></td><td>recent messages</td></tr>
+<tr><td><code>agrisat follow</code></td><td>live log (Ctrl+C to stop)</td><td><code>agrisat key</code></td><td>show the command key</td></tr>
+<tr><td><code>agrisat test [secs]</code></td><td>open each zone in turn (pump off)</td><td><code>agrisat edit</code></td><td>change settings, then restart</td></tr>
+<tr><td><code>agrisat restart</code></td><td>restart the controller</td><td><code>agrisat auto on|off</code></td><td>start in AUTO / MANUAL</td></tr>
+<tr><td><code>agrisat update</code></td><td>update now (signed updates only)</td><td><code>agrisat lora-key</code></td><td>show / create the LoRa key</td></tr>
+<tr><td><code>agrisat uninstall</code></td><td>remove the program</td><td></td><td></td></tr>
+</table>
+
+<h3>Pin map</h3>
+<table><tr><th>Physical pin</th><th>BCM</th><th>Use</th><th>Physical pin</th><th>BCM</th><th>Use</th></tr>
+<tr><td>2</td><td>5 V</td><td>relay board power</td><td>4</td><td>5 V</td><td>flow sensor +</td></tr>
+<tr><td>6</td><td>GND</td><td>relay board GND</td><td>34</td><td>GND</td><td>flow sensor −</td></tr>
+<tr><td>16</td><td>GPIO23</td><td>relay zone 1</td><td>36</td><td>GPIO16</td><td>flow sensor signal</td></tr>
+<tr><td>18</td><td>GPIO24</td><td>relay zone 2</td><td>37</td><td>GPIO26</td><td>status LED</td></tr>
+<tr><td>22</td><td>GPIO25</td><td>relay zone 3</td><td>39</td><td>GND</td><td>E-stop return</td></tr>
+<tr><td></td><td></td><td></td><td>40</td><td>GPIO21</td><td>E-stop input</td></tr></table>
+
+<footer>TERRA-CORE AgriSat · CAET, NAU, Dediapada. This guide was written from the project's code and design notes; the hardware steps have not yet been followed on a real installation, so note anything that differs and tell the project owner. Details: hardware/raspberry_pi/HARDWARE.md and hardware/esp32/README.md.</footer>
+</div>
+</body>
+</html>
