@@ -12,11 +12,12 @@ def check(name, cond):
     global n; n += 1; print(("ok   " if cond else "FAIL ") + name)
     if not cond: sys.exit(1)
 
-for sh in ("START_HERE_RaspberryPi_or_Linux.sh", "START_HERE_Mac.command"):
+for sh in ("START_HERE_RaspberryPi_or_Linux.sh", "START_TERRA-CORE_Mac.command"):
     check(f"{sh} has valid shell syntax", subprocess.run(["bash", "-n", str(ROOT / "usb_kit" / sh)]).returncode == 0)
-ps = (ROOT / "usb_kit/launcher/windows.ps1").read_text()
-check("Windows launcher serves the welcome page, reports 'not a Pi' and never offers install", all(s in ps for s in ("HttpListener", "welcome.html", '"isPi":false')) and "install_agrisat" not in ps)
-check("Windows launcher refuses requests whose Host is not 127.0.0.1/localhost (DNS rebinding)", "-ne '127.0.0.1'" in ps)
+bat = (ROOT / "usb_kit/START_TERRA-CORE_Windows.bat").read_text()
+check("Windows launcher starts Edge or Chrome in full-screen kiosk mode, with a plain-browser fallback",
+      "--kiosk" in bat and "--edge-kiosk-type=fullscreen" in bat and "msedge.exe" in bat and "chrome.exe" in bat and 'start "" "%URL%"' in bat)
+check("Windows launcher needs no PowerShell, Python or server (the page opens from the drive)", "powershell" not in bat.lower() and "python" not in bat.lower())
 page = (ROOT / "index.html").read_text() + (ROOT / "farmer.html").read_text()
 check("every library the builder vendors is still used by the pages", all(u in page for u in B.LIBS))
 index = (ROOT / "index.html").read_text()
@@ -76,4 +77,21 @@ try:
     check("on a (simulated) Pi the install opens the installer in a terminal, with sudo, nothing else", st == 200 and j["dryRun"] and "sudo bash" in j["command"][-1] and "install_agrisat_pi.sh" in j["command"][-1])
 finally:
     s2.kill(); shutil.rmtree(tmp, ignore_errors=True)
+
+# ── kiosk: the launcher asks a Chromium browser for full screen without bars (a fake browser records what it was started with) ──
+import importlib.util
+spec = importlib.util.spec_from_file_location("kiosk_server", ROOT / "usb_kit/launcher/server.py"); ks = importlib.util.module_from_spec(spec); spec.loader.exec_module(ks)
+ktmp = Path(tempfile.mkdtemp()); rec = ktmp / "args.txt"; fake = ktmp / "fakebrowser"
+fake.write_text(f"#!/bin/sh\necho \"$@\" > {rec}\n"); fake.chmod(0o755)
+os.environ["AGRISAT_BROWSER"] = str(fake)
+check("a Chromium-family browser is found through AGRISAT_BROWSER", ks.find_browser() == str(fake))
+ks.open_ui("http://127.0.0.1:7440/welcome.html", True)
+for _ in range(40):
+    if rec.exists() and rec.read_text().strip(): break
+    time.sleep(0.1)
+argv = rec.read_text() if rec.exists() else ""
+check("kiosk start: --kiosk, its own profile folder and the welcome page address", "--kiosk" in argv and "terra-core-kiosk" in argv and "http://127.0.0.1:7440/welcome.html" in argv)
+check("the welcome page is built for full screen (animation canvas, Exit and Full screen buttons)", all(s in (ROOT / "usb_kit/welcome.html").read_text() for s in ('id="c"', 'id="exit"', 'id="fs"', "requestFullscreen")))
+os.environ.pop("AGRISAT_BROWSER", None); shutil.rmtree(ktmp, ignore_errors=True)
+check("only the two start files are meant to be visible on the drive", B.VISIBLE == {"START_TERRA-CORE_Windows.bat", "START_TERRA-CORE_Mac.command"})
 print(f"\n{n} checks passed (usb kit)")

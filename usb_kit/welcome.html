@@ -7,54 +7,56 @@
 <link rel="icon" href="icons/favicon-32.png">
 <link rel="stylesheet" href="vendor/fonts.css">
 <style>
-  :root { --bg:#070d0a; --ink:#e6f2ea; --dim:#8fa89a; --green:#5de39a; --line:rgba(93,227,154,.28); --card:rgba(20,34,27,.72); }
+  :root { --bg:#04080a; --ink:#e6f2ea; --dim:#8fa89a; --green:#5de39a; --blue:#9fd6ff; --line:rgba(93,227,154,.3); --card:rgba(12,24,19,.72); }
   * { box-sizing:border-box; }
-  html,body { margin:0; min-height:100%; background:var(--bg); color:var(--ink); font-family:Inter,system-ui,sans-serif; }
-  body { min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:24px 16px;
-         background: radial-gradient(1200px 600px at 50% -10%, rgba(93,227,154,.16), transparent 60%),
-                     radial-gradient(800px 500px at 90% 110%, rgba(60,140,200,.12), transparent 60%), var(--bg); }
-  .stars { position:fixed; inset:0; pointer-events:none; opacity:.6;
-           background-image: radial-gradient(1px 1px at 20% 30%, #fff, transparent), radial-gradient(1px 1px at 70% 20%, #cfe, transparent),
-             radial-gradient(1px 1px at 40% 80%, #fff, transparent), radial-gradient(1.5px 1.5px at 85% 65%, #cfe, transparent),
-             radial-gradient(1px 1px at 10% 70%, #fff, transparent), radial-gradient(1px 1px at 55% 45%, #cfe, transparent); }
-  main { position:relative; width:100%; max-width:640px; text-align:center; }
-  .logo { width:84px; height:84px; border-radius:20px; box-shadow:0 0 40px rgba(93,227,154,.35); }
-  .welcome { margin:22px 0 4px; letter-spacing:.35em; font-size:11px; color:var(--dim); text-transform:uppercase; }
-  h1 { margin:0; font-family:'JetBrains Mono',monospace; font-weight:700; font-size:clamp(34px,8vw,56px); letter-spacing:.06em; color:var(--green);
-       text-shadow:0 0 22px rgba(93,227,154,.55); }
-  .sub { margin:6px 0 0; letter-spacing:.5em; font-size:14px; color:#9fd6ff; }
-  .tag { margin:18px 0 30px; color:var(--dim); font-size:15px; }
-  .choices { display:grid; gap:14px; grid-template-columns:1fr 1fr; }
-  @media (max-width:560px) { .choices { grid-template-columns:1fr; } }
-  .card { text-align:left; background:var(--card); border:1px solid var(--line); border-radius:16px; padding:20px; color:var(--ink);
-          backdrop-filter:blur(6px); display:flex; flex-direction:column; gap:8px; text-decoration:none; font:inherit; cursor:pointer; }
-  .card:hover:not([disabled]) { border-color:var(--green); box-shadow:0 0 24px rgba(93,227,154,.18); }
-  .card[disabled] { opacity:.55; cursor:not-allowed; }
-  .card .ic { font-family:'Material Symbols Outlined'; font-size:30px; color:var(--green); line-height:1; }
-  .card b { font-size:17px; letter-spacing:.02em; }
-  .card span.d { font-size:13px; color:var(--dim); line-height:1.45; }
-  .note { margin-top:10px; min-height:20px; font-size:13px; color:#ffd479; }
+  html,body { margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--ink); font-family:Inter,system-ui,sans-serif; cursor:default; }
+  canvas#c { position:fixed; inset:0; width:100%; height:100%; display:block; }
+  .vig { position:fixed; inset:0; pointer-events:none; background:radial-gradient(ellipse at 50% 38%, transparent 38%, rgba(0,0,0,.72) 100%); }
+  .stage { position:fixed; left:0; right:0; bottom:0; top:57%; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; text-align:center; padding:0 16px; }
+  .welcome { margin:0; letter-spacing:.45em; font-size:12px; color:var(--dim); text-transform:uppercase; opacity:0; transition:opacity 1s; }
+  h1 { margin:6px 0 0; font-family:'JetBrains Mono',monospace; font-weight:800; font-size:clamp(34px,7.5vw,92px); letter-spacing:.07em; color:var(--green); min-height:1.15em;
+       text-shadow:0 0 26px rgba(93,227,154,.65), 0 0 70px rgba(93,227,154,.25); }
+  h1 .caret { display:inline-block; width:.08em; height:.8em; margin-left:.06em; background:var(--green); vertical-align:-.05em; animation:blink 1s steps(2) infinite; }
+  @keyframes blink { 50% { opacity:0; } }
+  .sub { margin:2px 0 0; letter-spacing:.7em; font-size:clamp(12px,1.6vw,20px); color:var(--blue); opacity:0; transition:opacity 1.2s; padding-left:.7em; }
+  .tag { margin:14px 0 0; color:var(--dim); font-size:clamp(13px,1.5vw,18px); opacity:0; transition:opacity 1.2s; }
+  .show { opacity:1 !important; }
+  .choices { margin-top:clamp(14px,3vh,34px); display:grid; gap:16px; grid-template-columns:1fr 1fr; width:min(760px,100%); opacity:0; transform:translateY(14px); transition:opacity 1s, transform 1s; pointer-events:none; }
+  .choices.show { opacity:1; transform:none; pointer-events:auto; }
+  @media (max-width:640px) { .choices { grid-template-columns:1fr; } }
+  .card { text-align:left; background:var(--card); border:1px solid var(--line); border-radius:16px; padding:clamp(12px,2vh,20px) 20px; color:var(--ink);
+          backdrop-filter:blur(8px); display:flex; flex-direction:column; gap:6px; text-decoration:none; font:inherit; cursor:pointer; }
+  .card:hover:not([disabled]), .card:focus-visible { border-color:var(--green); box-shadow:0 0 28px rgba(93,227,154,.22); outline:none; }
+  .card[disabled] { opacity:.5; cursor:not-allowed; }
+  .card .ic { font-family:'Material Symbols Outlined'; font-size:28px; color:var(--green); line-height:1; }
+  .card b { font-size:clamp(15px,1.6vw,19px); letter-spacing:.02em; }
+  .card span.d { font-size:clamp(12px,1.2vw,14px); color:var(--dim); line-height:1.45; }
+  .note { margin:10px 0 0; min-height:20px; font-size:13px; color:#ffd479; }
   .ok { color:var(--green); }
+  .tools { position:fixed; top:12px; right:14px; display:flex; gap:8px; opacity:0; transition:opacity .4s; z-index:5; }
+  body.moved .tools { opacity:1; }
+  .tools button { font:inherit; font-size:12px; padding:6px 10px; border-radius:8px; border:1px solid var(--line); background:rgba(0,0,0,.5); color:var(--ink); cursor:pointer; }
+  .hint { position:fixed; bottom:10px; left:0; right:0; text-align:center; font-size:11px; color:#5d7366; }
   dialog { background:#0e1a14; color:var(--ink); border:1px solid var(--line); border-radius:16px; max-width:460px; padding:22px; }
-  dialog::backdrop { background:rgba(0,0,0,.65); }
+  dialog::backdrop { background:rgba(0,0,0,.7); }
   dialog p { color:var(--dim); font-size:14px; line-height:1.5; }
   .row { display:flex; gap:10px; justify-content:flex-end; margin-top:14px; }
   button.b { font:inherit; padding:10px 16px; border-radius:10px; border:1px solid var(--line); background:transparent; color:var(--ink); cursor:pointer; }
   button.go { background:var(--green); color:#04140a; border-color:var(--green); font-weight:600; }
-  footer { margin-top:26px; font-size:12px; color:var(--dim); }
-  footer a { color:var(--dim); }
 </style>
 </head>
 <body>
-<div class="stars"></div>
-<main>
-  <img class="logo" src="icons/icon-192.png" alt="">
-  <p class="welcome">Welcome to</p>
-  <h1>TERRA-CORE</h1>
-  <p class="sub">AGRISAT</p>
-  <p class="tag">Satellite and weather guided smart irrigation</p>
+<canvas id="c"></canvas>
+<div class="vig"></div>
 
-  <div class="choices">
+<div class="tools"><button id="fs" title="Full screen">⛶ Full screen</button><button id="exit" title="Close">✕ Exit</button></div>
+
+<div class="stage">
+  <p class="welcome" id="t0">Welcome to</p>
+  <h1 id="title"><span id="typed"></span><span class="caret"></span></h1>
+  <p class="sub" id="t1">AGRISAT</p>
+  <p class="tag" id="t2">Satellite and weather guided smart irrigation</p>
+  <div class="choices" id="choices">
     <a class="card" id="demo" href="index.html?campus=1">
       <span class="ic">play_circle</span><b>Run the demo</b>
       <span class="d">See the TERRA-CORE AgriSat dashboard. Works without internet. Nothing is installed or changed on this computer.</span>
@@ -65,10 +67,8 @@
     </button>
   </div>
   <p class="note" id="note"></p>
-  <footer>
-    <a href="#" id="quit">Quit</a> &nbsp;·&nbsp; Demo data is a saved snapshot. The installed system starts in manual mode with the valve closed.
-  </footer>
-</main>
+</div>
+<div class="hint" id="hint">Press any key or click to skip the intro &nbsp;·&nbsp; Alt+F4 closes the window</div>
 
 <dialog id="dlg">
   <b>Install on this Raspberry Pi?</b>
@@ -78,13 +78,110 @@
 </dialog>
 
 <script>
+/* ── animation: starfield, a rotating dotted Earth, a satellite that scans the Dediapada farm ── */
+(function () {
+  const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+  const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let W = 0, H = 0, DPR = 1;
+  function resize() { DPR = Math.min(window.devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0); }
+  addEventListener('resize', resize); resize();
+  const rnd = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
+  const stars = Array.from({ length: 260 }, () => ({ x: rnd(), y: rnd(), r: rnd() * 1.4 + .3, p: rnd() * 6.28, v: .5 + rnd() * 1.5 }));
+  const N = 1300, pts = [];
+  for (let i = 0; i < N; i++) {                                  // Fibonacci sphere: evenly spread dots
+    const y = 1 - 2 * (i + .5) / N, lat = Math.asin(y), lon = i * 2.399963;
+    pts.push({ lat, lon });
+  }
+  const FARM = { lat: 21.627 * Math.PI / 180, lon: 73.585 * Math.PI / 180 };
+  const TILT = .42;                                              // seen slightly from above
+  function project(lat, lon, rot) {
+    const cl = Math.cos(lat), x0 = cl * Math.sin(lon + rot), y0 = Math.sin(lat), z0 = cl * Math.cos(lon + rot);
+    const ct = Math.cos(TILT), st = Math.sin(TILT);
+    return { x: x0, y: y0 * ct - z0 * st, z: y0 * st + z0 * ct };
+  }
+  let t0 = performance.now(), last = t0;
+  function frame(now) {
+    const t = (now - t0) / 1000;
+    ctx.clearRect(0, 0, W, H);
+    const cx = W / 2, cy = H * .33, R = Math.min(W * .34, H * .27);
+    // stars
+    for (const s of stars) { const a = .25 + .5 * Math.abs(Math.sin(t * s.v + s.p)); ctx.fillStyle = `rgba(210,235,255,${a})`; ctx.beginPath(); ctx.arc(s.x * W, s.y * H, s.r, 0, 6.283); ctx.fill(); }
+    // glow behind the globe
+    const g = ctx.createRadialGradient(cx, cy, R * .6, cx, cy, R * 1.9); g.addColorStop(0, 'rgba(93,227,154,.22)'); g.addColorStop(1, 'rgba(93,227,154,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    // the Earth turns until the farm faces us, then keeps drifting slowly
+    const faceRot = -FARM.lon, rot = faceRot + Math.max(0, 3.2 - t) * 1.6 + Math.sin(t * .35) * .08;
+    const scan = ((t * .22) % 1) * 2 - 1;                         // latitude band sweeping over the dots (the satellite "scan")
+    for (const p of pts) {
+      const q = project(p.lat, p.lon, rot), sy = Math.sin(p.lat);
+      const near = Math.max(0, 1 - Math.abs(sy - scan) / .09);
+      if (q.z > 0) { const a = .22 + .6 * q.z + near * .6; ctx.fillStyle = near > .05 ? `rgba(190,255,215,${Math.min(1, a)})` : `rgba(93,227,154,${a * .8})`; ctx.fillRect(cx + q.x * R, cy - q.y * R, 1.7 + near * 1.5, 1.7 + near * 1.5); }
+      else if (q.z > -.25) { ctx.fillStyle = 'rgba(93,227,154,.07)'; ctx.fillRect(cx + q.x * R, cy - q.y * R, 1.2, 1.2); }
+    }
+    ctx.strokeStyle = 'rgba(93,227,154,.35)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 6.283); ctx.stroke();
+    // the farm marker with pulsing rings
+    const f = project(FARM.lat, FARM.lon, rot);
+    if (f.z > 0) {
+      const fx = cx + f.x * R, fy = cy - f.y * R;
+      for (let k = 0; k < 3; k++) { const ph = ((t * .8 + k / 3) % 1); ctx.strokeStyle = `rgba(255,214,120,${(1 - ph) * .8})`; ctx.beginPath(); ctx.arc(fx, fy, 3 + ph * 26, 0, 6.283); ctx.stroke(); }
+      ctx.fillStyle = '#ffd479'; ctx.beginPath(); ctx.arc(fx, fy, 3.2, 0, 6.283); ctx.fill();
+      window.__farmXY = [fx, fy];
+    } else window.__farmXY = null;
+    // the satellite on a tilted orbit, with a trail, scanning the farm
+    const a = t * .55, ox = Math.cos(a) * R * 1.75, oy = Math.sin(a) * R * .55, rx = ox * Math.cos(-.32) - oy * Math.sin(-.32), ry = ox * Math.sin(-.32) + oy * Math.cos(-.32);
+    const behind = Math.sin(a) < 0 && Math.hypot(rx, ry) < R;
+    ctx.strokeStyle = 'rgba(159,214,255,.18)'; ctx.setLineDash([2, 6]); ctx.beginPath();
+    for (let k = 0; k <= 80; k++) { const b = k / 80 * 6.283, x = Math.cos(b) * R * 1.75, y = Math.sin(b) * R * .55; const X = x * Math.cos(-.32) - y * Math.sin(-.32), Y = x * Math.sin(-.32) + y * Math.cos(-.32); k ? ctx.lineTo(cx + X, cy + Y) : ctx.moveTo(cx + X, cy + Y); }
+    ctx.stroke(); ctx.setLineDash([]);
+    if (!behind) {
+      const sx = cx + rx, sy2 = cy + ry;
+      if (window.__farmXY && Math.sin(a) > 0) {                      // beam to the farm while the satellite is on the near side
+        ctx.strokeStyle = 'rgba(255,214,120,.45)'; ctx.setLineDash([4, 5]); ctx.beginPath(); ctx.moveTo(sx, sy2); ctx.lineTo(window.__farmXY[0], window.__farmXY[1]); ctx.stroke(); ctx.setLineDash([]);
+      }
+      ctx.save(); ctx.translate(sx, sy2); ctx.rotate(a + 1.2);
+      ctx.fillStyle = '#cfe6ff'; ctx.fillRect(-5, -4, 10, 8);
+      ctx.fillStyle = '#3d7fd6'; ctx.fillRect(-22, -3, 14, 6); ctx.fillRect(8, -3, 14, 6);
+      ctx.strokeStyle = 'rgba(207,230,255,.6)'; ctx.lineWidth = .8; ctx.strokeRect(-22, -3, 14, 6); ctx.strokeRect(8, -3, 14, 6);
+      ctx.restore();
+    }
+    last = now;
+    if (!reduce) requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+
+/* ── timeline: typed title, then the two choices; any key or click skips ── */
+(function () {
+  const $ = id => document.getElementById(id), word = 'TERRA-CORE', typed = $('typed');
+  let done = false, timers = [];
+  const at = (ms, fn) => timers.push(setTimeout(fn, ms));
+  function finish() {
+    if (done) return; done = true; timers.forEach(clearTimeout);
+    typed.textContent = word; ['t0', 't1', 't2'].forEach(i => $(i).classList.add('show')); $('choices').classList.add('show');
+    document.querySelector('.caret').style.display = 'none'; $('hint').style.opacity = 0;
+  }
+  at(600, () => $('t0').classList.add('show'));
+  for (let i = 1; i <= word.length; i++) at(1000 + i * 110, () => { if (!done) typed.textContent = word.slice(0, i); });
+  at(2500, () => { if (!done) $('t1').classList.add('show'); });
+  at(3300, () => { if (!done) $('t2').classList.add('show'); });
+  at(4300, () => { if (!done) { $('choices').classList.add('show'); $('hint').style.opacity = 0; } });
+  if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) finish();
+  ['keydown', 'pointerdown'].forEach(e => addEventListener(e, () => finish(), { once: true }));
+  let mv; addEventListener('mousemove', () => { document.body.classList.add('moved'); clearTimeout(mv); mv = setTimeout(() => document.body.classList.remove('moved'), 2500); });
+  $('fs').onclick = () => { const d = document.documentElement; (d.requestFullscreen || d.webkitRequestFullscreen || function () {}).call(d); };
+  $('exit').onclick = () => { window.close(); setTimeout(() => { $('note').textContent = 'Press Alt+F4 (Windows) or Cmd+Q (Mac) to close this window.'; }, 400); };
+})();
+
+/* ── choices ── */
 (async function () {
   const $ = id => document.getElementById(id);
   let info = null;
   try { const r = await fetch('/api/info', { cache: 'no-store' }); if (r.ok) info = await r.json(); } catch (e) {}
   const btn = $('install'), txt = $('installText');
-  if (!info) {                                   // opened as a plain file: no launcher, so demo only
-    txt.textContent = 'Install needs the launcher. Close this and double-click the START_HERE file for your computer.';
+  const ua = navigator.userAgent || '';
+  const guess = /Windows/.test(ua) ? 'a Windows PC' : /Mac/.test(ua) ? 'a Mac' : /Linux|X11/.test(ua) ? 'a Linux computer' : 'a computer';
+  if (!info) {                                   // opened as a plain file (no launcher running)
+    txt.textContent = 'This is ' + guess + '. Install works only on a Raspberry Pi, started with the START_HERE launcher on that Pi.';
   } else if (!info.isPi) {
     const names = { Darwin: 'a Mac', Windows: 'a Windows PC', Linux: 'a Linux computer' };
     txt.textContent = 'This is ' + (names[info.os] || 'a computer') + ', not a Raspberry Pi, so install is off. To install, open this pendrive on the Raspberry Pi itself.';
@@ -106,11 +203,8 @@
       else { note.textContent = (j.error || 'could not start the installer') + (j.manual ? '. Run this in a terminal: ' + j.manual : ''); }
     } catch (e) { note.textContent = 'Could not reach the launcher: ' + e; }
   };
-  $('quit').onclick = async e => {
-    e.preventDefault();
-    if (info) { try { await fetch('/api/quit', { method: 'POST', headers: { 'X-Token': info.token } }); } catch (x) {} }
-    document.body.innerHTML = '<p style="text-align:center;margin-top:30vh;color:#8fa89a">TERRA-CORE AgriSat has stopped. You can close this tab.</p>';
-  };
+  const quit = $('exit'), old = quit.onclick;
+  quit.onclick = async () => { if (info) { try { await fetch('/api/quit', { method: 'POST', headers: { 'X-Token': info.token } }); } catch (x) {} } old(); };
 })();
 </script>
 </body>

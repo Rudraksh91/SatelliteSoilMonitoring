@@ -106,6 +106,40 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     do_DELETE = do_PUT
 
 
+def find_browser():
+    """A Chromium-family browser that can run in kiosk (full screen, no bars) mode, or None."""
+    env = os.environ.get("AGRISAT_BROWSER")
+    if env and Path(env).exists():
+        return env
+    if platform.system() == "Darwin":
+        names = ["Google Chrome.app/Contents/MacOS/Google Chrome", "Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+                 "Brave Browser.app/Contents/MacOS/Brave Browser", "Chromium.app/Contents/MacOS/Chromium"]
+        for n in names:
+            for base in ("/Applications", str(Path.home() / "Applications")):
+                if (Path(base) / n).exists():
+                    return str(Path(base) / n)
+        return None
+    for n in ("chromium-browser", "chromium", "google-chrome", "google-chrome-stable", "microsoft-edge", "brave-browser"):
+        if shutil.which(n):
+            return shutil.which(n)
+    return None
+
+
+def open_ui(url, kiosk):
+    """Open the page: full-screen kiosk window if a suitable browser exists, else the normal browser."""
+    if kiosk:
+        exe = find_browser()
+        if exe:
+            profile = Path(os.environ.get("TMPDIR", "/tmp")) / "terra-core-kiosk"
+            try:
+                subprocess.Popen([exe, "--kiosk", "--no-first-run", "--noerrdialogs", "--disable-infobars",
+                                  f"--user-data-dir={profile}", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+                return
+            except OSError:
+                pass
+    webbrowser.open(url)
+
+
 def free_port(start):
     for p in range(start, start + 60):
         with socket.socket() as s:
@@ -119,6 +153,7 @@ def main():
     ap.add_argument("--port", type=int, default=0)
     ap.add_argument("--page", default="welcome.html")
     ap.add_argument("--no-browser", action="store_true")
+    ap.add_argument("--kiosk", action="store_true", help="open full screen without browser bars when a suitable browser is installed")
     a = ap.parse_args()
     if not (DEMO / "welcome.html").exists():
         raise SystemExit("the demo folder is missing from the pendrive")
@@ -126,9 +161,9 @@ def main():
     httpd = http.server.ThreadingHTTPServer(("127.0.0.1", STATE["port"]), Handler)
     STATE["httpd"] = httpd
     url = f"http://127.0.0.1:{STATE['port']}/{a.page}"
-    print(f"TERRA-CORE AgriSat is running at {url}\nClose this window (or press Ctrl+C) to stop it.", flush=True)
+    print(f"TERRA-CORE AgriSat is running at {url}\nPress Cmd+Q / Alt+F4 in the full-screen window to close it, then close this window (or Ctrl+C).", flush=True)
     if not a.no_browser:
-        threading.Timer(0.6, lambda: webbrowser.open(url)).start()
+        threading.Timer(0.6, lambda: open_ui(url, a.kiosk)).start()
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

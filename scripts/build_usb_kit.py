@@ -28,6 +28,7 @@ FONT_CSS = [
     "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap",
     "https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap",
 ]
+VISIBLE = {"START_TERRA-CORE_Windows.bat", "START_TERRA-CORE_Mac.command"}   # what a user sees at the top of the drive
 DEMO_FILES = ["index.html", "farmer.html", "manifest.json", "ndvi_status.json", "ndvi_latest.jpeg"]
 DEMO_DIRS = ["farmer", "icons", "ndvi_archive"]
 DEMO_DATA = ["decision.json", "state.json"]
@@ -107,7 +108,7 @@ def make_demo(demo):
               "return Promise.resolve(new Response(D[k],{status:200,headers:{'Content-Type':'application/json'}}));return f.apply(this,arguments);};})();</script>")
     htmls["index.html"] = htmls["index.html"].replace("<head>", "<head>" + shim, 1)
     badge = (f'<div style="position:fixed;right:8px;bottom:8px;z-index:99999;background:#1b2a22;color:#cfe;font:12px sans-serif;'
-             f'padding:4px 10px;border:1px solid #3a5;border-radius:6px;opacity:.9">DEMO COPY · data snapshot {snap}</div>')
+             f'padding:4px 10px;border:1px solid #3a5;border-radius:6px;opacity:.9">DEMO COPY · data snapshot {snap} · Alt+F4 / ⌘Q closes</div>')
     # a demo has no ESP32 to connect to: take the "skip - offline / API mode" path by itself when that screen appears
     autoskip = ("<script>window.addEventListener('load',function(){var t=setInterval(function(){"
                 "var g=document.getElementById('wl-enter');if(g&&g.offsetParent!==null){g.click();return;}"
@@ -162,7 +163,7 @@ def main():
                     .replace("{PATH_CD}", f"<pendrive name>" + ("" if top else f"/{out.name}"))
                     .replace("{PATH}", "<pendrive name>/" + ("" if top else f"{out.name}/")))
     (out / "README_FIRST.txt").write_text(readme)
-    for f in ("START_HERE_RaspberryPi_or_Linux.sh", "START_HERE_Mac.command"):
+    for f in ("START_HERE_RaspberryPi_or_Linux.sh", "START_TERRA-CORE_Mac.command"):
         (out / f).chmod(0o755)
     sums = []
     for p in sorted(out.rglob("*")):
@@ -173,6 +174,14 @@ def main():
         subprocess.run(["xattr", "-cr", str(out)], capture_output=True)
         subprocess.run(["dot_clean", "-m", str(out)], capture_output=True)
         for junk in list(out.rglob("._*")) + list(out.rglob(".DS_Store")):
+            try: junk.unlink()
+            except OSError: pass
+    if sys.platform == "darwin" and out.parent == Path("/Volumes"):
+        # at the top of a drive: show only the start files (everything else gets the "hidden" attribute, which Windows honours too)
+        for item in out.iterdir():
+            if item.name not in VISIBLE:
+                subprocess.run(["chflags", "hidden", str(item)], capture_output=True)
+        for junk in list(out.rglob("._*")):               # setting the flag leaves "._name" shadow files that Windows would show
             try: junk.unlink()
             except OSError: pass
     size = sum(p.stat().st_size for p in out.rglob("*") if p.is_file()) / 1e6

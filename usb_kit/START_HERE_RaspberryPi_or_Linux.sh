@@ -11,4 +11,4 @@ if [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
   echo "install without the page:  sudo bash \"$DIR/installer/install_agrisat_pi.sh\""
   exec python3 "$DIR/launcher/server.py" --no-browser "$@"
 fi
-exec python3 "$DIR/launcher/server.py" "$@"
+exec python3 "$DIR/launcher/server.py" --kiosk "$@"

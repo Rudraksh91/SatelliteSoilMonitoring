@@ -1,19 +1,20 @@
 TERRA-CORE AgriSat  -  pendrive kit
 ===================================
 
-Plug the pendrive in, open it,{FOLDER_STEP} and double-click (or run) the START_HERE file for your computer.
-Your browser opens the TERRA-CORE welcome page. Two big buttons: RUN THE DEMO  or  INSTALL ON A RASPBERRY PI.
+Plug the pendrive in, open it,{FOLDER_STEP} and double-click the START_TERRA-CORE file for your computer.
+The TERRA-CORE animation opens FULL SCREEN with no browser bars, then offers two big buttons: RUN THE DEMO  or  INSTALL ON A RASPBERRY PI.
+Close it with Alt+F4 (Windows) or Cmd+Q (Mac).
 
-EASIEST (any computer, demo only): double-click  OPEN_TERRA-CORE.html . It opens the welcome page and the demo in your browser,
+If the start file does not work (any computer, demo only): double-click  OPEN_TERRA-CORE.html . It opens the welcome page and the demo in your browser,
 with no extra program needed. (Install needs the START_HERE launcher below, on a Raspberry Pi.)
 
-  Windows              : double-click  START_HERE_Windows.bat
-  Mac                  : double-click  START_HERE_Mac.command   (or:  bash START_HERE_Mac.command)
+  Windows              : double-click  START_TERRA-CORE_Windows.bat      (needs Microsoft Edge or Google Chrome; both are normal)
+  Mac                  : double-click  START_TERRA-CORE_Mac.command   (or:  bash START_TERRA-CORE_Mac.command)
   Raspberry Pi / Linux : open a terminal and type
                            bash /media/$USER/{PATH}START_HERE_RaspberryPi_or_Linux.sh
                          (pendrives are mounted without the "run" permission, so the word "bash" is needed;
                           the file manager's double-click may not work for the same reason)
-  Close the black window (or click "Quit" on the page) to stop it.
+  Mac / Pi: close the black Terminal window too, or click Exit on the page, to stop the launcher.
 
 WHAT THE TWO CHOICES DO
   Run the demo : opens the TERRA-CORE AgriSat dashboard in your browser, from the pendrive. It works without internet
@@ -35,6 +36,10 @@ HONEST LIMITS
   * The Windows launcher and the Raspberry Pi install button were written but not tested on a real Windows PC / Raspberry Pi.
     If the Windows launcher fails, open  demo\welcome.html  directly (demo only), or run it on a Mac / Raspberry Pi.
   * The demo is a snapshot. The installed system's accuracy depends on the soil, flow and zone values you measure.
+
+ONLY TWO FILES ARE SHOWN
+  Everything else on the drive (demo, installer, launcher, this file...) is marked hidden so the drive looks clean.
+  To see it: Windows Explorer > View > Show > Hidden items;  Mac Finder: Cmd+Shift+.  (This README is one of them.)
 
 CHECK THE FILES
   SHA256SUMS lists a fingerprint of every file. On a Pi:  cd {PATH_CD} && sha256sum -c SHA256SUMS
