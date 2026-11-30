@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+"""Build the pendrive kit: one folder to copy onto a pendrive (or write straight to it).
+
+    python3 scripts/build_usb_kit.py                    -> ~/Desktop/AgriSat_USB
+    python3 scripts/build_usb_kit.py --out /Volumes/MYUSB/AgriSat
+
+Contents: launchers for Raspberry Pi / Windows / Mac (a window with "Install" or "Run the demo"), the one-file Pi installer,
+and an offline copy of the app (every library and font downloaded and checked against the hashes the pages already pin).
+Needs internet once, at build time. Never includes the PERSONAL installer (it holds a secret command key)."""
+import argparse, base64, hashlib, io, re, shutil, subprocess, sys, tarfile, urllib.request
+from datetime import datetime
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+KIT = ROOT / "usb_kit"
+UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36"
+
+LIBS = {   # exact URL used by the pages -> file inside demo/vendor/
+    "https://cdn.tailwindcss.com/3.4.17?plugins=forms@0.5.10,container-queries@0.1.1": "tailwind.js",
+    "https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js": "chart.umd.min.js",
+    "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css": "leaflet.css",
+    "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js": "leaflet.js",
+    "https://unpkg.com/mqtt@4.3.7/dist/mqtt.min.js": "mqtt.min.js",
+    "https://cdn.jsdelivr.net/npm/geotiff@2.1.3/dist-browser/geotiff.js": "geotiff.js",
+}
+LEAFLET_IMAGES = ["marker-icon.png", "marker-icon-2x.png", "marker-shadow.png", "layers.png", "layers-2x.png"]
+FONT_CSS = [
+    "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap",
+    "https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap",
+]
+DEMO_FILES = ["index.html", "farmer.html", "manifest.json", "ndvi_status.json", "ndvi_latest.jpeg"]
+DEMO_DIRS = ["farmer", "icons", "ndvi_archive"]
+DEMO_DATA = ["decision.json", "state.json"]
+
+
+def get(url, ua=False):
+    req = urllib.request.Request(url, headers={"User-Agent": UA})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return r.read()
+
+
+def sri(data):
+    return "sha384-" + base64.b64encode(hashlib.sha384(data).digest()).decode()
+
+
+def tag_for(url, local):
+    return (f'<link rel="stylesheet" href="{local}">' if local.endswith(".css") else f'<script src="{local}"></script>')
+
+
+def make_demo(demo):
+    shutil.rmtree(demo, ignore_errors=True)
+    (demo / "vendor" / "images").mkdir(parents=True); (demo / "vendor" / "fonts").mkdir(); (demo / "data").mkdir()
+    for f in DEMO_FILES:
+        shutil.copy2(ROOT / f, demo / f)
+    for d in DEMO_DIRS:
+        shutil.copytree(ROOT / d, demo / d)
+    for f in DEMO_DATA:
+        shutil.copy2(ROOT / "data" / f, demo / "data" / f)
+    htmls = {n: (demo / n).read_text() for n in ("index.html", "farmer.html")}
+
+    # libraries: download, verify against the integrity hash the page already pins, point the pages at the local copy
+    for url, name in LIBS.items():
+        data = get(url)
+        pinned = {m for t in htmls.values() for m in re.findall(re.escape(url) + r'"[^>]*?integrity="(sha384-[^"]+)"', t)}
+        if pinned and sri(data) not in pinned:
+            sys.exit(f"HASH MISMATCH for {url}: refusing to build (the file changed upstream)")
+        (demo / "vendor" / name).write_bytes(data)
+        for n in htmls:
+            htmls[n] = re.sub(r'<(?:script|link)\b[^>]*' + re.escape(url) + r'[^>]*>(?:</script>)?', tag_for(url, "vendor/" + name), htmls[n])
+        print(f"  vendored {name} ({len(data) // 1024} KB){' [hash verified]' if pinned else ''}")
+    for img in LEAFLET_IMAGES:
+        (demo / "vendor" / "images" / img).write_bytes(get(f"https://unpkg.com/leaflet@1.9.4/dist/images/{img}"))
+
+    # fonts (the Material Symbols font draws every icon; without it icon names would show as words)
+    css_all = ""
+    for url in FONT_CSS:
+        css = get(url, ua=True).decode()
+        for furl in sorted(set(re.findall(r"url\((https://fonts\.gstatic\.com/[^)]+)\)", css))):
+            fname = hashlib.sha1(furl.encode()).hexdigest()[:12] + ".woff2"
+            (demo / "vendor" / "fonts" / fname).write_bytes(get(furl))
+            css = css.replace(furl, "fonts/" + fname)
+        css_all += css + "\n"
+    (demo / "vendor" / "fonts.css").write_text(css_all)
+    print(f"  vendored fonts ({len(list((demo / 'vendor' / 'fonts').iterdir()))} files)")
+    for n in htmls:
+        htmls[n] = re.sub(r'<link[^>]*fonts\.googleapis\.com[^>]*>', '', htmls[n])
+        htmls[n] = re.sub(r'<link[^>]*fonts\.gstatic\.com[^>]*>', '', htmls[n])
+        htmls[n] = htmls[n].replace("</head>", '<link rel="stylesheet" href="vendor/fonts.css"></head>', 1)
+
+    # data from the pendrive instead of GitHub; a saved snapshot is "fresh" for a demo, and the corner badge says so
+    snap = datetime.fromisoformat((demo / "data" / "decision.json").read_text().split('"generated_at": "')[1].split('"')[0]).strftime("%d %b %Y")
+    h = htmls["index.html"]
+    for old, new in (("https://raw.githubusercontent.com/Rudraksh91/SatelliteSoilMonitoring/main/data/decision.json", "data/decision.json"),
+                     ("https://raw.githubusercontent.com/Rudraksh91/SatelliteSoilMonitoring/main/ndvi_status.json", "ndvi_status.json"),
+                     ("c._ageH<=48&&", "c._ageH<=24*3650&&"), ("if(d._ageH>48){", "if(d._ageH>24*3650){"),
+                     ("if ('serviceWorker' in navigator) {\n  window.addEventListener('load', () => {\n    navigator.serviceWorker.register('sw.js')",
+                      "if (false) {\n  window.addEventListener('load', () => {\n    navigator.serviceWorker.register('sw.js')")):
+        if old not in h:
+            sys.exit(f"demo patch target not found in index.html: {old[:60]}")
+        h = h.replace(old, new)
+    htmls["index.html"] = h
+    badge = (f'<div style="position:fixed;right:8px;bottom:8px;z-index:99999;background:#1b2a22;color:#cfe;font:12px sans-serif;'
+             f'padding:4px 10px;border:1px solid #3a5;border-radius:6px;opacity:.9">DEMO COPY · data snapshot {snap}</div>')
+    # a demo has no ESP32 to connect to: take the "skip - offline / API mode" path by itself when that screen appears
+    autoskip = ("<script>window.addEventListener('load',function(){var t=setInterval(function(){var b=document.querySelector('[onclick=\"setupSkip()\"]');"
+                "if(b&&b.offsetParent!==null&&typeof setupSkip==='function'){clearInterval(t);setupSkip();}},400);setTimeout(function(){clearInterval(t)},120000);});</script>")
+    htmls["index.html"] = htmls["index.html"].replace("</body>", autoskip + "</body>", 1)
+    for n in htmls:
+        htmls[n] = htmls[n].replace("</body>", badge + "</body>", 1)
+        (demo / n).write_text(htmls[n])
+    left = [(n, u) for n, t in htmls.items() for u in re.findall(r'<(?:script|link)[^>]+(?:src|href)="(https?://[^"]+)"', t)]
+    if left:
+        sys.exit(f"external script/style still referenced: {left}")
+    return snap
+
+
+def check_installer():
+    """The Pi installer must contain the CURRENT, signed brain.py (and not a personal key)."""
+    inst = ROOT / "hardware" / "raspberry_pi" / "install_agrisat_pi.sh"
+    text = inst.read_text()
+    payload = text.split("\n__PAYLOAD__\n", 1)[1]
+    with tarfile.open(fileobj=io.BytesIO(base64.b64decode(payload)), mode="r:gz") as tar:
+        names = tar.getnames()
+        brain = tar.extractfile("brain.py").read()
+    if "preset.env" in names:
+        sys.exit("refusing: this installer contains a personal command key")
+    if brain != (ROOT / "hardware" / "raspberry_pi" / "brain.py").read_bytes():
+        sys.exit("installer is out of date: run  python3 scripts/build_pi_installer.py  (after  python3 scripts/sign_brain.py)")
+    if subprocess.run([sys.executable, str(ROOT / "scripts" / "sign_brain.py"), "--check"]).returncode != 0:
+        sys.exit("brain.py is not signed: run  python3 scripts/sign_brain.py")
+    return inst
+
+
+def main():
+    ap = argparse.ArgumentParser(); ap.add_argument("--out", default=str(Path.home() / "Desktop" / "AgriSat_USB")); a = ap.parse_args()
+    out = Path(a.out).expanduser()
+    inst = check_installer()
+    out.mkdir(parents=True, exist_ok=True)
+    print("offline demo:"); snap = make_demo(out / "demo")
+    shutil.rmtree(out / "launcher", ignore_errors=True); (out / "installer").mkdir(exist_ok=True)
+    for f in KIT.iterdir():
+        if f.is_dir():
+            shutil.copytree(f, out / f.name)
+        else:
+            shutil.copy2(f, out / f.name)
+    shutil.copy2(inst, out / "installer" / "install_agrisat_pi.sh")
+    for f in ("START_HERE_RaspberryPi_or_Linux.sh", "START_HERE_Mac.command"):
+        (out / f).chmod(0o755)
+    sums = []
+    for p in sorted(out.rglob("*")):
+        if p.is_file() and p.name != "SHA256SUMS" and not p.name.startswith("."):
+            sums.append(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(out).as_posix()}")
+    (out / "SHA256SUMS").write_text("\n".join(sums) + "\n")
+    size = sum(p.stat().st_size for p in out.rglob("*") if p.is_file()) / 1e6
+    print(f"\nkit written to {out}  ({size:.1f} MB, demo snapshot {snap})")
+
+
+if __name__ == "__main__":
+    main()
