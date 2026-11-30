@@ -1,3 +1,6 @@
 [AutoRun]
 label=TERRA-CORE AgriSat
 icon=launcher\terra-core.ico
+UseAutoPlay=1
+action=Start TERRA-CORE AgriSat (full screen)
+open=START_TERRA-CORE_Windows.bat

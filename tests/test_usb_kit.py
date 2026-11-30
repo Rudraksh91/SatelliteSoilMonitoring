@@ -17,7 +17,7 @@ for sh in ("START_HERE_RaspberryPi_or_Linux.sh", "START_TERRA-CORE_Mac.command")
 bat = (ROOT / "usb_kit/START_TERRA-CORE_Windows.bat").read_text()
 check("Windows launcher starts Edge or Chrome in full-screen kiosk mode, with a plain-browser fallback",
       "--kiosk" in bat and "--edge-kiosk-type=fullscreen" in bat and "msedge.exe" in bat and "chrome.exe" in bat and 'start "" "%URL%"' in bat)
-check("Windows launcher needs no PowerShell, Python or server (the page opens from the drive)", "powershell" not in bat.lower() and "python" not in bat.lower())
+check("Windows launcher needs no Python or server; PowerShell is used only for the optional auto-start question", "python" not in bat.lower() and "powershell" not in bat.lower().split(":offer")[0])
 page = (ROOT / "index.html").read_text() + (ROOT / "farmer.html").read_text()
 check("every library the builder vendors is still used by the pages", all(u in page for u in B.LIBS))
 index = (ROOT / "index.html").read_text()
@@ -104,4 +104,19 @@ check("explainer: Hindi and Gujarati captions really are in their scripts", all(
 check("explainer: honest about estimates and manual mode (no fake claims)", "estimates" in texts["en"][8] and "manual mode" in texts["en"][8] and "sees through clouds" in texts["en"][1])
 check("explainer: has play, pause, restart, language, voice and exit controls and keyboard shortcuts", all(s in ex for s in ('id="pp"', 'id="rs"', 'data-l="hi"', 'id="snd"', 'id="x"', "ArrowRight", "Space")))
 check("welcome page links to the explainer, and the builder narrates it with English and Hindi voices", 'href="explainer.html"' in (ROOT / "usb_kit/welcome.html").read_text() and set(B.VOICES) == {"en", "hi"})
+
+# ── Windows auto-start (opt-in, for the owner's own PC) ──
+inf = (ROOT / "usb_kit/autorun.inf").read_text()
+check("autorun.inf names the drive, its icon and offers the start file as the AutoPlay action", all(s in inf for s in ("label=TERRA-CORE", "icon=launcher\\terra-core.ico", "action=", "open=START_TERRA-CORE_Windows.bat", "UseAutoPlay=1")))
+watch = (ROOT / "usb_kit/launcher/autostart_watch.ps1").read_text()
+inst = (ROOT / "usb_kit/launcher/autostart_install.ps1").read_text()
+rem = (ROOT / "usb_kit/launcher/autostart_remove.ps1").read_text()
+check("auto-start only reacts to the exact pendrive that was set up (volume serial number), not any drive named TERRA-CORE",
+      "VolumeSerialNumber -eq $cfg.serial" in watch and "VolumeSerialNumber" in inst and "Win32_VolumeChangeEvent" in watch)
+check("auto-start needs no administrator rights: user Startup folder only, no HKLM, no RunAs, no scheduled SYSTEM task",
+      "GetFolderPath('Startup')" in inst and not any(s in (watch + inst).lower() for s in ("hklm", "runas", "-verb", "schtasks", "system32\\config")))
+check("auto-start only ever launches the one start file from that drive, and runs no downloaded or dynamic code", "$cfg.file" in watch and "START_TERRA-CORE_Windows.bat" in inst and "invoke-expression" not in watch.lower() and "iex " not in watch.lower() and "http" not in (watch + inst).lower())
+check("auto-start can be undone: the remove script deletes the Startup entry, stops the watcher and removes its folder", all(s in rem for s in ("Remove-Item $vbs", "Stop-Process", "Remove-Item $dir")) and (ROOT / "usb_kit/launcher/Remove_AutoStart.bat").exists())
+bat2 = (ROOT / "usb_kit/START_TERRA-CORE_Windows.bat").read_text()
+check("the Windows start file asks about auto-start once, defaults to No after 8 s, and never asks again", "choice /C YN /T 8 /D N" in bat2 and "noask" in bat2 and "autostart.json" in bat2)
 print(f"\n{n} checks passed (usb kit)")

@@ -32,11 +32,21 @@ AFTER INSTALLING ON THE PI
   * The Pi starts in MANUAL mode. Turn AUTO on only after the valve, flow and zone values are measured and entered.
   * Commands:  sudo agrisat status | logs | key | auto on|off | update | uninstall
 
+START BY ITSELF ON YOUR OWN WINDOWS PC (optional)
+  Windows will not start a program from a pendrive by itself, so the first time you double-click START_TERRA-CORE_Windows.bat on a
+  PC it asks once: "Start TERRA-CORE automatically whenever THIS pendrive is plugged into THIS PC?"  Answer Y and from then on that
+  PC starts the full-screen TERRA-CORE animation by itself when you plug this pendrive in. It is safe by design:
+    * only THIS exact pendrive (matched by its volume serial number), never another drive called TERRA-CORE
+    * only for your Windows user; no administrator rights; one small hidden background script in your Startup folder
+    * undo any time: launcher\Remove_AutoStart.bat on the pendrive
+  (If you erase / reformat the pendrive its serial number changes: just answer Y again.)
+  On someone else's PC this is a decision for them: nothing is installed unless they press Y.
+
 HONEST LIMITS
   * The welcome page cannot appear by itself the moment you plug the drive in. Windows and macOS block that on purpose, and
     drives that fake a CD to get around it need special hardware. One double-click is the closest it can get.
     (autorun.inf only gives the drive its TERRA-CORE name and logo in Windows Explorer; Windows ignores any command in it.)
-  * The Windows launcher and the Raspberry Pi install button were written but not tested on a real Windows PC / Raspberry Pi.
+  * The Windows launcher, the auto-start setting and the Raspberry Pi install button were written but not tested on a real Windows PC / Raspberry Pi.
     If the Windows launcher fails, open  demo\welcome.html  directly (demo only), or run it on a Mac / Raspberry Pi.
   * The demo is a snapshot. The installed system's accuracy depends on the soil, flow and zone values you measure.
 
