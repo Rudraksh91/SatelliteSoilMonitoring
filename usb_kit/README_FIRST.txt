@@ -17,6 +17,7 @@ with no extra program needed. (Install needs the START_HERE launcher below, on a
   Mac / Pi: close the black Terminal window too, or click Exit on the page, to stop the launcher.
 
 WHAT THE CHOICES DO
+  Installation guide : a step-by-step, printable guide to wire and install everything on a Raspberry Pi (also as a PDF).
   Watch how it works : a 90-second animated video that explains the whole app (satellites, the daily decision, the Raspberry Pi,
                        the farmer app, honesty about estimates). Captions in English, Hindi and Gujarati; voice in English and Hindi.
                        Space = pause, arrows = previous / next scene.

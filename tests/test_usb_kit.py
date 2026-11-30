@@ -119,4 +119,8 @@ check("auto-start only ever launches the one start file from that drive, and run
 check("auto-start can be undone: the remove script deletes the Startup entry, stops the watcher and removes its folder", all(s in rem for s in ("Remove-Item $vbs", "Stop-Process", "Remove-Item $dir")) and (ROOT / "usb_kit/launcher/Remove_AutoStart.bat").exists())
 bat2 = (ROOT / "usb_kit/START_TERRA-CORE_Windows.bat").read_text()
 check("the Windows start file asks about auto-start once, defaults to No after 8 s, and never asks again", "choice /C YN /T 8 /D N" in bat2 and "noask" in bat2 and "autostart.json" in bat2)
+guide = (ROOT / "hardware/raspberry_pi/SETUP_GUIDE.html").read_text()
+check("setup guide: every part A-I, the wiring diagram and the commissioning record are there", all(s in guide for s in ("Part A", "Part B", "Part C", "Part D", "Part E", "Part F", "Part G", "Part H", "Part I", "<svg", "Commissioning record", "Handover sheet")))
+check("setup guide: pins and commands match the code (GPIO23/24/25, agrisat test, lora-key, AUTO off after E-stop)", all(s in guide for s in ("GPIO23 (pin 16)", "GPIO24 (pin 18)", "GPIO25 (pin 22)", "agrisat test", "agrisat lora-key", "AGRISAT_FLOW_PULSES_PER_L")) and "AGRISAT_VALVE_PINS=23,24,25" in (ROOT / "hardware/raspberry_pi/installer/install.sh.template").read_text())
+check("the welcome page links to the installation guide", 'href="setup_guide.html"' in (ROOT / "usb_kit/welcome.html").read_text())
 print(f"\n{n} checks passed (usb kit)")

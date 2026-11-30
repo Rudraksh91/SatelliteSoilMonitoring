@@ -196,6 +196,10 @@ def main():
             shutil.copytree(f, out / f.name)
         else:
             shutil.copy2(f, out / f.name)
+    guide_dir = ROOT / "hardware" / "raspberry_pi"
+    shutil.copy2(guide_dir / "SETUP_GUIDE.html", out / "demo" / "setup_guide.html")
+    if (guide_dir / "SETUP_GUIDE.pdf").exists():
+        shutil.copy2(guide_dir / "SETUP_GUIDE.pdf", out / "demo" / "TERRA-CORE_Pi_Setup_Guide.pdf")
     make_narration(out / "demo")
     shutil.copy2(inst, out / "installer" / "install_agrisat_pi.sh")
     top = out.parent == Path("/Volumes") or out.parent.name == "media"       # kit at the top level of the pendrive?

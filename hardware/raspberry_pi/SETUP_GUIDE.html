@@ -134,35 +134,42 @@ timedatectl</pre>
   <rect x="330" y="40" width="190" height="300" rx="8" fill="#e6eef9" stroke="#2c5aa0" stroke-width="2"/>
   <text x="425" y="30" text-anchor="middle" font-weight="700" font-size="15">Relay board (active-high)</text>
   <g font-size="12.5" fill="#12305c"><text x="342" y="82">VCC</text><text x="342" y="132">GND</text><text x="342" y="182">IN1</text><text x="342" y="232">IN2</text><text x="342" y="282">IN3</text>
-    <text x="448" y="170">COM1 · NO1</text><text x="448" y="220">COM2 · NO2</text><text x="448" y="270">COM3 · NO3</text></g>
+    </g>
   <!-- signal wires -->
   <g fill="none" stroke-width="3">
     <path d="M215 78 H330" stroke="#d33"/><path d="M215 128 H330" stroke="#222"/>
     <path d="M215 178 H330" stroke="#1a9e4a"/><path d="M215 228 H330" stroke="#1a9e4a"/><path d="M215 278 H330" stroke="#1a9e4a"/>
   </g>
   <text x="270" y="72" text-anchor="middle" fill="#d33" font-size="11">red</text><text x="270" y="122" text-anchor="middle" fill="#222" font-size="11">black</text>
+  <!-- relay terminals: COM bus is joined INSIDE the board (jumper), NO goes out to each valve -->
+  <g font-size="11.5" fill="#12305c"><text x="478" y="158" text-anchor="end">COM1</text><text x="478" y="208" text-anchor="end">COM2</text><text x="478" y="258" text-anchor="end">COM3</text>
+    <text x="512" y="190" text-anchor="end">NO1</text><text x="512" y="240" text-anchor="end">NO2</text><text x="512" y="290" text-anchor="end">NO3</text></g>
+  <g fill="#e07b00"><circle cx="490" cy="154" r="4"/><circle cx="490" cy="204" r="4"/><circle cx="490" cy="254" r="4"/></g>
+  <g fill="#222"><circle cx="520" cy="186" r="4"/><circle cx="520" cy="236" r="4"/><circle cx="520" cy="286" r="4"/></g>
+  <path d="M490 154 V254" stroke="#e07b00" stroke-width="3" fill="none"/>
+  <text x="424" y="316" text-anchor="middle" font-size="11" fill="#a55a00">the three COM terminals are joined (jumper wire)</text>
   <!-- valves -->
   <g>
-    <rect x="640" y="150" width="130" height="44" rx="8" fill="#fff3d6" stroke="#b9790a" stroke-width="2"/><text x="705" y="178" text-anchor="middle">Valve 1</text>
-    <rect x="640" y="200" width="130" height="44" rx="8" fill="#fff3d6" stroke="#b9790a" stroke-width="2"/><text x="705" y="228" text-anchor="middle">Valve 2</text>
-    <rect x="640" y="250" width="130" height="44" rx="8" fill="#fff3d6" stroke="#b9790a" stroke-width="2"/><text x="705" y="278" text-anchor="middle">Valve 3</text>
+    <rect x="640" y="164" width="130" height="44" rx="8" fill="#fff3d6" stroke="#b9790a" stroke-width="2"/><text x="705" y="192" text-anchor="middle">Valve 1</text>
+    <rect x="640" y="214" width="130" height="44" rx="8" fill="#fff3d6" stroke="#b9790a" stroke-width="2"/><text x="705" y="242" text-anchor="middle">Valve 2</text>
+    <rect x="640" y="264" width="130" height="44" rx="8" fill="#fff3d6" stroke="#b9790a" stroke-width="2"/><text x="705" y="292" text-anchor="middle">Valve 3</text>
   </g>
-  <g fill="none" stroke="#e07b00" stroke-width="3"><path d="M520 172 H640"/><path d="M520 222 H640"/><path d="M520 272 H640"/>
-    <path d="M770 172 H800 V380 H600"/><path d="M770 222 H800"/><path d="M770 272 H800"/></g>
-  <text x="580" y="166" fill="#a55a00" font-size="11">NO → valve</text>
-  <!-- supply line -->
-  <rect x="640" y="400" width="110" height="38" rx="6" fill="#fde0d8" stroke="#b3261e" stroke-width="2"/><text x="695" y="424" text-anchor="middle">Valve supply</text>
-  <rect x="790" y="400" width="60" height="38" rx="6" fill="#fff" stroke="#333" stroke-width="2"/><text x="820" y="424" text-anchor="middle">Fuse</text>
-  <rect x="640" y="470" width="150" height="46" rx="8" fill="#fdecea" stroke="#b3261e" stroke-width="3"/><text x="715" y="490" text-anchor="middle" font-weight="700">E-stop contact A</text><text x="715" y="507" text-anchor="middle" font-size="11">(normally closed, in the supply)</text>
-  <g fill="none" stroke="#e07b00" stroke-width="3"><path d="M640 419 H570 V320 H500 V172"/><path d="M500 222 V172"/><path d="M500 272 V222"/>
-    <path d="M750 419 H790"/><path d="M850 419 H900 V493 H790"/><path d="M640 493 H560 V430"/></g>
-  <text x="525" y="312" fill="#a55a00" font-size="11">supply → all COM terminals</text>
+  <g fill="none" stroke="#222" stroke-width="3"><path d="M520 186 H640"/><path d="M520 236 H640"/><path d="M520 286 H640"/></g>
+  <text x="580" y="180" text-anchor="middle" font-size="11" fill="#222">NO → valve</text>
+  <!-- valve return bus to the supply minus -->
+  <g fill="none" stroke="#2a62c9" stroke-width="3"><path d="M770 186 H935"/><path d="M770 236 H935"/><path d="M770 286 H935"/><path d="M935 186 V452 H905"/></g>
+  <text x="850" y="176" text-anchor="middle" font-size="11" fill="#2a62c9">valve return (−)</text>
+  <!-- supply chain: + → fuse → E-stop A → COM bus -->
+  <rect x="800" y="358" width="105" height="110" rx="8" fill="#fde0d8" stroke="#b3261e" stroke-width="2"/><text x="852" y="384" text-anchor="middle">Valve supply</text><text x="852" y="404" text-anchor="middle" font-size="12">+ (top)</text><text x="852" y="452" text-anchor="middle" font-size="12">− (bottom)</text>
+  <rect x="705" y="366" width="62" height="38" rx="6" fill="#fff" stroke="#333" stroke-width="2"/><text x="736" y="390" text-anchor="middle">Fuse</text>
+  <rect x="545" y="361" width="125" height="48" rx="8" fill="#fdecea" stroke="#b3261e" stroke-width="3"/><text x="607" y="381" text-anchor="middle" font-weight="700" font-size="12">E-stop contact A</text><text x="607" y="398" text-anchor="middle" font-size="10.5">normally closed</text>
+  <g fill="none" stroke="#e07b00" stroke-width="3"><path d="M800 385 H767"/><path d="M705 385 H670"/><path d="M545 385 H490 V254"/></g>
   <!-- flow sensor + estop input -->
-  <rect x="330" y="400" width="190" height="70" rx="8" fill="#e8f7fb" stroke="#1782a0" stroke-width="2"/><text x="425" y="424" text-anchor="middle" font-weight="700">Flow sensor</text><text x="425" y="444" text-anchor="middle" font-size="11.5">+ to 5 V · − to GND · signal →10k→GPIO16</text><text x="425" y="460" text-anchor="middle" font-size="11.5">and 20k from GPIO16 to GND</text>
-  <path d="M215 338 H260 V435 H330" fill="none" stroke="#1782a0" stroke-width="3"/>
+  <rect x="330" y="430" width="190" height="70" rx="8" fill="#e8f7fb" stroke="#1782a0" stroke-width="2"/><text x="425" y="454" text-anchor="middle" font-weight="700">Flow sensor</text><text x="425" y="474" text-anchor="middle" font-size="11.5">+ to 5 V · − to GND · signal →10k→GPIO16</text><text x="425" y="490" text-anchor="middle" font-size="11.5">and 20k from GPIO16 to GND</text>
+  <path d="M215 338 H260 V465 H330" fill="none" stroke="#1782a0" stroke-width="3"/>
   <rect x="40" y="520" width="320" height="44" rx="8" fill="#fdecea" stroke="#b3261e" stroke-width="2"/><text x="200" y="539" text-anchor="middle" font-weight="700">E-stop contact B → Pi input</text><text x="200" y="555" text-anchor="middle" font-size="11.5">between GPIO21 (pin 40) and GND (pin 39)</text>
-  <path d="M215 428 H250 V542 H360" fill="none" stroke="#b3261e" stroke-width="3"/>
-  <text x="480" y="584" fill="#55645b" font-size="11.5" text-anchor="middle">Colours: red = 5 V, black = GND, green = relay signals, orange = valve supply, blue = flow, dark red = emergency stop</text>
+  <path d="M215 428 H250 V520" fill="none" stroke="#b3261e" stroke-width="3"/>
+  <text x="480" y="584" fill="#55645b" font-size="11.5" text-anchor="middle">Colours: red = 5 V, black = GND, green = relay signals, orange = valve supply, light blue = flow sensor, blue = valve return, dark red = emergency stop</text>
 </svg>
 
 <div class="step"><b class="n">B1</b> <b>Mount the Pi and relay board</b> in the box, away from water. Cable glands for every wire that leaves the box. <span class="cb"></span></div>
