@@ -22,6 +22,7 @@ import agrisat_model as M
 import soil_estimate
 import uncertainty as U
 import assimilate as A
+from netretry import retry
 import sar_fetch
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -66,8 +67,10 @@ def fetch_weather(cfg, past_days=7, forecast_days=3):
         "latitude": cfg["farm"]["lat"], "longitude": cfg["farm"]["lng"],
         "daily": "precipitation_sum,et0_fao_evapotranspiration",
         "past_days": past_days, "forecast_days": forecast_days, "timezone": cfg["farm"]["timezone"]}, safe=",")
-    with urllib.request.urlopen("https://api.open-meteo.com/v1/forecast?" + q, timeout=30) as r:
-        raw = json.load(r)
+    def get():
+        with urllib.request.urlopen("https://api.open-meteo.com/v1/forecast?" + q, timeout=30) as r:
+            return json.load(r)
+    raw = retry(get, what="Open-Meteo forecast")
     d = raw["daily"]
     days = {date.fromisoformat(t): {"rain": d["precipitation_sum"][i] or 0.0,
                                     "et0": d["et0_fao_evapotranspiration"][i] or 0.0}
@@ -82,8 +85,10 @@ def fetch_weather_history(cfg, days=330, lag_days=6):
         "latitude": cfg["farm"]["lat"], "longitude": cfg["farm"]["lng"], "start_date": (end - timedelta(days=days)).isoformat(),
         "end_date": end.isoformat(), "daily": "precipitation_sum,et0_fao_evapotranspiration",
         "timezone": cfg["farm"]["timezone"]}, safe=",")
-    with urllib.request.urlopen("https://archive-api.open-meteo.com/v1/archive?" + q, timeout=60) as r:
-        d = json.load(r)["daily"]
+    def get():
+        with urllib.request.urlopen("https://archive-api.open-meteo.com/v1/archive?" + q, timeout=60) as r:
+            return json.load(r)["daily"]
+    d = retry(get, what="Open-Meteo archive")
     return {date.fromisoformat(t): {"rain": d["precipitation_sum"][i] or 0.0, "et0": d["et0_fao_evapotranspiration"][i] or 0.0}
             for i, t in enumerate(d["time"])}
 
@@ -231,8 +236,10 @@ def load_events(cfg):
     url = cfg["inputs"].get("farmer_events_csv_url")
     if url:
         try:
-            with urllib.request.urlopen(url, timeout=20) as r:
-                rows = list(csv.DictReader(io.StringIO(r.read().decode("utf-8"))))
+            def get_csv():
+                with urllib.request.urlopen(url, timeout=20) as r:
+                    return r.read().decode("utf-8")
+            rows = list(csv.DictReader(io.StringIO(retry(get_csv, what="farmer events CSV"))))
             zone_ids = [z["id"] for z in cfg["zones"]]
             for row in rows:
                 d = date.fromisoformat(row["date"].strip())
@@ -508,14 +515,14 @@ def main():
         import ndvi_pipeline as P
         ee = P.init_earth_engine()
         zones_geojson = P.farm_geojson()
-        ndvi_series = fetch_ndvi_series(ee, cfg, zones_geojson, days_back=330)
+        ndvi_series = retry(lambda: fetch_ndvi_series(ee, cfg, zones_geojson, days_back=330), what="Earth Engine NDVI")
         log(f"{len(ndvi_series)} clean scenes in the last 330 days")
     except Exception as exc:
         send_alert(f"Earth Engine NDVI failed ({exc}); using the stored NDVI history / stage curve.")
     history = {"weather": {}, "sar": load_json(DATA / "sar_series.json", [])}
     try:
         if ee is not None and zones_geojson is not None and cfg.get("assimilation", {}).get("mode", "auto") != "off":
-            new_rows = sar_fetch.fetch_sar_series(ee, zones_geojson, days_back=330)
+            new_rows = retry(lambda: sar_fetch.fetch_sar_series(ee, zones_geojson, days_back=330), what="Sentinel-1 radar")
             history["sar"] = update_sar_store(new_rows)
             log(f"{len(new_rows)} Sentinel-1 passes in the last 330 days ({len(history['sar'])} stored)")
     except Exception as exc:

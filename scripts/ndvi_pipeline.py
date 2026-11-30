@@ -25,6 +25,9 @@ from pathlib import Path
 import numpy as np
 import requests
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from netretry import retry
+
 warnings.filterwarnings("ignore")
 
 ROOT        = Path(__file__).resolve().parent.parent
@@ -153,8 +156,11 @@ def fetch_ndvi(ee):
     # stays valid through monsoon cloud cover.
     url = col.select(["B4", "B8"]).median().getDownloadURL(
         {"region": region, "scale": 10, "format": "GEO_TIFF"})
-    r = requests.get(url, timeout=180)
-    r.raise_for_status()
+    def _dl():
+        resp = requests.get(url, timeout=180)
+        resp.raise_for_status()
+        return resp
+    r = retry(_dl, what="Earth Engine download")
     with rasterio.io.MemoryFile(r.content) as mf, mf.open() as src:
         crs, transform = src.crs, src.transform
         b04 = src.read(1, out_dtype="float32")
@@ -170,8 +176,11 @@ def fetch_ndvi(ee):
     try:   # optional: NDMI / NDRE from the same cloud-masked collection; a failure here must never lose the NDVI product
         url2 = col.select(["B8", "B11", "B8A", "B5"]).median().getDownloadURL(
             {"region": region, "scale": 10, "format": "GEO_TIFF"})
-        r2 = requests.get(url2, timeout=180)
-        r2.raise_for_status()
+        def _dl2():
+            resp = requests.get(url2, timeout=180)
+            resp.raise_for_status()
+            return resp
+        r2 = retry(_dl2, what="Earth Engine download (indices)")
         with rasterio.io.MemoryFile(r2.content) as mf, mf.open() as src:
             if src.shape != ndvi.shape:
                 raise RuntimeError(f"grid mismatch {src.shape} vs {ndvi.shape}")
@@ -197,11 +206,14 @@ def render_jpeg(ndvi, nodata, path):
 
 def get_weather():
     try:
-        r = requests.get("https://api.open-meteo.com/v1/forecast", params={
-            "latitude": FARM["lat"], "longitude": FARM["lng"],
-            "hourly": ["evapotranspiration", "precipitation", "vapour_pressure_deficit"],
-            "forecast_days": 4, "timezone": "Asia/Kolkata"}, timeout=20)
-        r.raise_for_status()
+        def _wx():
+            resp = requests.get("https://api.open-meteo.com/v1/forecast", params={
+                "latitude": FARM["lat"], "longitude": FARM["lng"],
+                "hourly": ["evapotranspiration", "precipitation", "vapour_pressure_deficit"],
+                "forecast_days": 4, "timezone": "Asia/Kolkata"}, timeout=20)
+            resp.raise_for_status()
+            return resp
+        r = retry(_wx, tries=3, what="Open-Meteo hourly")
         h = r.json()["hourly"]
         return {
             "et0_mm_day": round(sum(v for v in h["evapotranspiration"][:24] if v), 2),

@@ -6,6 +6,9 @@ as a clearly-marked ESTIMATE until lab values exist (flagged: soil.calibrated st
 """
 import json
 import urllib.request
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from netretry import retry
 
 LAYERS = [("0-5cm", 5), ("5-15cm", 15), ("15-30cm", 30), ("30-60cm", 60)]   # (label, bottom depth in cm)
 
@@ -40,8 +43,10 @@ def fetch_soilgrids(lat, lng, timeout=40):
     q = ("https://rest.isric.org/soilgrids/v2.0/properties/query?"
          f"lon={lng}&lat={lat}&property=sand&property=clay&property=soc"
          + "".join(f"&depth={l}" for l, _ in LAYERS) + "&value=mean")
-    with urllib.request.urlopen(q, timeout=timeout) as r:
-        doc = json.load(r)
+    def get():
+        with urllib.request.urlopen(q, timeout=timeout) as r:
+            return json.load(r)
+    doc = retry(get, tries=3, what="SoilGrids")
     out = {}
     for layer in doc["properties"]["layers"]:
         out[layer["name"]] = {d["label"]: d["values"]["mean"] for d in layer["depths"]}
