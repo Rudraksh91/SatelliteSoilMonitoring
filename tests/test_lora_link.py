@@ -96,4 +96,22 @@ check("a status frame for a node that is not remote is ignored", b.lora_modem_li
 check("a frame that claims to come from the Pi (reflection) is ignored", b.lora_modem_line("RX -90 5 " + b.lora_frame("P", 2, 9_000_002, "O", 600)) is None)
 check("garbage lines from the modem never raise", all(b.lora_modem_line(j) is None for j in ("", "RX", "RX 1 2", "RX a b c", "READY 1", "\x00\xff", "RX -1 1 " + "A" * 400)))
 check("the last accepted sequence per node is persisted (survives a Pi restart)", b.executed["lora_rx"]["2"] == 5_000_000)
+# ── the whole installation remote: Pi at home, every valve at a field node ──
+m = setup(remote=(1, 2, 3), local_pins=())
+check("all three zones remote and no local relay pins: a normal OPEN goes out as a LoRa frame", b.command_valve(1, True, "manual") is True and frames(m, "O") and not b.relay_state)
+b.command_valve(1, False, "manual")
+b.init_lora_modem = lambda: None                       # the fake modem is already installed
+def answering_sleep(s):
+    clk.t += s
+    for f in list(frames(m, "O")):                       # the field node answers every OPEN with a signed status frame
+        b.lora_modem_line(node_status(f["node"], 1, 30, 5, 0, seq=int(clk.t * 10) + 7000 + len(m.sent)))
+m = setup(remote=(1, 2, 3), local_pins=())
+b.lora_modem = m
+ok = b.test_zones(6, sleep=answering_sleep)
+check("self-test with answering nodes: all three remote zones CONFIRMED and every valve is told to close at the end", ok is True and len(frames(m, "O")) >= 3 and len(frames(m, "C")) >= 6 and not b.valve_open_since)
+m = setup(remote=(1, 2, 3), local_pins=())
+ok = b.test_zones(6, sleep=lambda s: setattr(clk, "t", clk.t + s))
+check("self-test with silent nodes FAILS (no answer) and the valves are told to close", ok is False and not b.valve_open_since and len(frames(m, "C")) >= 3)
+b.lora_modem = None; m = setup(remote=(1, 2, 3), local_pins=()); b.lora_modem = None
+check("self-test with no modem connected says so and fails instead of pretending", b.test_zones(6, sleep=lambda s: None) is False)
 print(f"\n{n} checks passed (lora link, Pi side)")

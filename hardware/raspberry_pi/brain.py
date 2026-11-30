@@ -236,8 +236,9 @@ def sync_relays():
         on = bool(valve_open_since)
         if pin is not None:
             _write_relay(pin, on)
-        for z in ZONES:
-            relay_state[z["id"]] = on
+            for z in ZONES:
+                if z["id"] not in LORA_ZONES:
+                    relay_state[z["id"]] = on
     _update_aggregates()
 
 def all_relays_off():
@@ -1441,10 +1442,31 @@ def test_zones(secs=8, sleep=time.sleep):
     """`brain.py --test-zones [secs]`: commissioning check. Opens each zone in turn for `secs`, reports the relay and (with a flow
     sensor) the measured flow, and ALWAYS ends with every relay off. Run it with the service stopped (`sudo agrisat test`)."""
     init_valve_gpio()
+    init_lora_modem()
     ok = True
     try:
         for z in ZONES:
             zid = z["id"]; pin = zone_pin(zid)
+            if zid in LORA_ZONES:                                   # a faraway zone: ask its field node and wait for its signed answer
+                print(f"Zone {zid} (remote LoRa node {zid}): ", end="", flush=True)
+                if lora_modem is None:
+                    print("cannot reach it: no LoRa modem connected, no key, or pyserial missing (see the log)"); ok = False; continue
+                _open_secs_hint[zid] = int(secs) + 10
+                if not command_valve(zid, True, "manual"):
+                    print("the open command was refused (E-stop pressed or another valve open)"); ok = False; continue
+                t0 = time.time(); confirmed = False
+                while time.time() - t0 < secs:
+                    sleep(0.5); lora_housekeeping()
+                    nd = node_data.get(_node_for_zone(zid)) or {}
+                    if nd.get("valve") and nd.get("last_seen", 0) > t0:
+                        confirmed = True
+                nd = node_data.get(_node_for_zone(zid)) or {}
+                command_valve(zid, False, "manual"); sleep(1.0)
+                lit = nd.get("litres"); rssi = nd.get("rssi")
+                print(("the node CONFIRMED it opened" if confirmed else "NO ANSWER from the node (check its power, antenna, key and the distance)")
+                      + (f"; signal {rssi:.0f} dBm" if rssi is not None else "") + (f"; {lit:.1f} L measured at the node" if lit is not None else ""))
+                ok = ok and confirmed
+                continue
             print(f"Zone {zid} (GPIO{pin}): ", end="", flush=True)
             if estop_active():
                 print("EMERGENCY STOP is pressed: aborted"); ok = False; break

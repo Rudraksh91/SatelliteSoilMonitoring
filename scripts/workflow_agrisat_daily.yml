@@ -36,6 +36,9 @@ jobs:
       - name: Model tests
         run: python tests/test_agrisat_model.py
 
+      - name: WhatsApp message tests
+        run: python tests/test_whatsapp.py
+
       - name: Daily job (NDVI + water balance + decision)
         env:
           EE_SERVICE_ACCOUNT_KEY: ${{ secrets.EE_SERVICE_ACCOUNT_KEY }}
@@ -44,6 +47,16 @@ jobs:
           AGRISAT_CMD_KEY: ${{ secrets.AGRISAT_CMD_KEY }}   # verifies the Pi's signed confirmed-runs message
           STRICT: "1"
         run: python scripts/ndvi_pipeline.py
+
+      # Gujarati advice message. Only SENDS when the three WHATSAPP_* secrets exist (see scripts/WHATSAPP_SETUP.md); otherwise it just
+      # prints the message in this log. A problem here must never fail the daily analysis.
+      - name: WhatsApp advice (Gujarati)
+        continue-on-error: true
+        env:
+          WHATSAPP_TOKEN: ${{ secrets.WHATSAPP_TOKEN }}
+          WHATSAPP_PHONE_NUMBER_ID: ${{ secrets.WHATSAPP_PHONE_NUMBER_ID }}
+          WHATSAPP_TO: ${{ secrets.WHATSAPP_TO }}
+        run: python scripts/whatsapp_notify.py
 
       - name: Commit results
         if: always()

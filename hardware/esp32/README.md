@@ -13,6 +13,8 @@ cable, its valve is switched by an **ESP32 LoRa field node**, and the Pi reaches
         |  GPIO relays for zones that ARE near the Pi                                  +------------------------+
 ```
 
+**Pi at home, every valve in a field (ALL zones remote):** set `AGRISAT_LORA_ZONES=1,2,3` and `AGRISAT_VALVE_PINS=` (empty); each field gets its own node (one node = one valve). `sudo agrisat test` then reaches every node and prints the signal level.
+
 You can mix both: zones close to the Pi use its own relays (`HARDWARE.md` in `../raspberry_pi/`), far zones use nodes
 (`AGRISAT_LORA_ZONES=2,3`). Only **one valve is open at a time** across all of them.
 
