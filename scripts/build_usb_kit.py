@@ -102,8 +102,11 @@ def make_demo(demo):
     badge = (f'<div style="position:fixed;right:8px;bottom:8px;z-index:99999;background:#1b2a22;color:#cfe;font:12px sans-serif;'
              f'padding:4px 10px;border:1px solid #3a5;border-radius:6px;opacity:.9">DEMO COPY · data snapshot {snap}</div>')
     # a demo has no ESP32 to connect to: take the "skip - offline / API mode" path by itself when that screen appears
-    autoskip = ("<script>window.addEventListener('load',function(){var t=setInterval(function(){var b=document.querySelector('[onclick=\"setupSkip()\"]');"
-                "if(b&&b.offsetParent!==null&&typeof setupSkip==='function'){clearInterval(t);setupSkip();}},400);setTimeout(function(){clearInterval(t)},120000);});</script>")
+    autoskip = ("<script>window.addEventListener('load',function(){var t=setInterval(function(){"
+                "var g=document.getElementById('wl-enter');if(g&&g.offsetParent!==null){g.click();return;}"
+                "var b=document.querySelector('[onclick=\\\"setupSkip()\\\"]');"
+                "if(b&&b.offsetParent!==null&&typeof setupSkip==='function'){clearInterval(t);setupSkip();}},400);"
+                "setTimeout(function(){clearInterval(t)},120000);});</script>")
     htmls["index.html"] = htmls["index.html"].replace("</body>", autoskip + "</body>", 1)
     for n in htmls:
         htmls[n] = htmls[n].replace("</body>", badge + "</body>", 1)
@@ -153,6 +156,12 @@ def main():
         if p.is_file() and p.name != "SHA256SUMS" and not p.name.startswith("."):
             sums.append(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(out).as_posix()}")
     (out / "SHA256SUMS").write_text("\n".join(sums) + "\n")
+    if sys.platform == "darwin":                     # FAT drives collect "._name" shadow files; remove them (best effort)
+        subprocess.run(["xattr", "-cr", str(out)], capture_output=True)
+        subprocess.run(["dot_clean", "-m", str(out)], capture_output=True)
+        for junk in list(out.rglob("._*")) + list(out.rglob(".DS_Store")):
+            try: junk.unlink()
+            except OSError: pass
     size = sum(p.stat().st_size for p in out.rglob("*") if p.is_file()) / 1e6
     print(f"\nkit written to {out}  ({size:.1f} MB, demo snapshot {snap})")
 
