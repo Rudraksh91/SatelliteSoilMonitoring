@@ -131,3 +131,4 @@ print(f"\n{n} checks passed (incl. soil estimate)")
 # the uncertainty ensemble tests run in CI together with the model tests
 import runpy
 runpy.run_path(str(Path(__file__).resolve().parent / "test_uncertainty.py"), run_name="__main__")
+runpy.run_path(str(Path(__file__).resolve().parent / "test_assimilate.py"), run_name="__main__")

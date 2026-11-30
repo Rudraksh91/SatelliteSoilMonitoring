@@ -3369,7 +3369,8 @@ function evaluateFieldAction(vwc,fieldKey){
   if(cz){   // decision computed centrally (daily job)
     const est=window._central.calibrated?'':' · ESTIMATE';
     const un=cz.uncertainty;   // 200-run ensemble from the daily job: how sure is the model?
-    const sure=un?' · '+Math.round(100*(cz.decision==='IRRIGATE'?un.p_irrigate:1-un.p_irrigate))+'% SURE':'';
+    const asm=window._central.assimilation&&window._central.assimilation.status;   // Sentinel-1 radar check of the model
+    const sure=un?' · '+Math.round(100*(cz.decision==='IRRIGATE'?un.p_irrigate:1-un.p_irrigate))+'% SURE'+(asm==='active'?' · RADAR-CHECKED':''):'';
     if(cz.decision==='IRRIGATE'&&cz.run_minutes)
       return {label:'IRRIGATE TODAY · '+Math.round(cz.run_minutes)+' min · '+vwc.toFixed(1)+'%'+est+sure,cls:'bg-secondary/20 border-secondary/40 text-secondary',spanCols:3.2};
     if(cz.decision==='IRRIGATE')

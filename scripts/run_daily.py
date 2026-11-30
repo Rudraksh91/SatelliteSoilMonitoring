@@ -21,6 +21,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import agrisat_model as M
 import soil_estimate
 import uncertainty as U
+import assimilate as A
+import sar_fetch
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = Path(os.environ.get("AGRISAT_DATA_DIR", ROOT / "data"))
@@ -71,6 +73,30 @@ def fetch_weather(cfg, past_days=7, forecast_days=3):
                                     "et0": d["et0_fao_evapotranspiration"][i] or 0.0}
             for i, t in enumerate(d["time"])}
     return days, raw
+
+
+def fetch_weather_history(cfg, days=330, lag_days=6):
+    """Past ET0 + rain from the Open-Meteo archive (needs ~5 days to settle); the recent days come from fetch_weather()."""
+    end = datetime.now(IST).date() - timedelta(days=lag_days)
+    q = urllib.parse.urlencode({
+        "latitude": cfg["farm"]["lat"], "longitude": cfg["farm"]["lng"], "start_date": (end - timedelta(days=days)).isoformat(),
+        "end_date": end.isoformat(), "daily": "precipitation_sum,et0_fao_evapotranspiration",
+        "timezone": cfg["farm"]["timezone"]}, safe=",")
+    with urllib.request.urlopen("https://archive-api.open-meteo.com/v1/archive?" + q, timeout=60) as r:
+        d = json.load(r)["daily"]
+    return {date.fromisoformat(t): {"rain": d["precipitation_sum"][i] or 0.0, "et0": d["et0_fao_evapotranspiration"][i] or 0.0}
+            for i, t in enumerate(d["time"])}
+
+
+def update_sar_store(rows, keep_days=420):
+    """Merge new Sentinel-1 rows into data/sar_series.json (append-only by date, trimmed to the last `keep_days`)."""
+    path = DATA / "sar_series.json"
+    old = {r["date"]: r for r in load_json(path, [])}
+    old.update({r["date"]: r for r in rows})
+    cutoff = (datetime.now(IST).date() - timedelta(days=keep_days)).isoformat()
+    merged = [old[k] for k in sorted(old) if k >= cutoff]
+    path.write_text(json.dumps(merged, indent=1) + "\n")
+    return merged
 
 
 def fetch_ndvi_series(ee, cfg, zones_geojson, days_back=120):
@@ -223,8 +249,25 @@ def load_events(cfg):
     return confirmed, irrig_min, rain_override, notes
 
 
+def build_forcing(zid, flow, start, end, weather, series, crop, ncfg, irr, confirmed, irrig_min, rain_override):
+    """Daily drivers [(date, et0, kc, rain, irrigation_mm)] for one zone, start..end inclusive. Stops (returns the part after the
+    last gap) if a day has no weather, so the replay never invents data."""
+    out, day = [], start
+    while day <= end:
+        w = weather.get(day)
+        if w is None:
+            out = []
+        else:
+            kc, _, _ = M.daily_kc(series, day, crop, ncfg["stale_days"])
+            mins = confirmed.get((day, zid), 0.0) + irrig_min.get((day, zid), 0.0)
+            depth = M.irrigation_depth_from_minutes(mins, irr["efficiency"], *flow) if (mins and flow) else 0.0
+            out.append((day, w["et0"], kc, rain_override.get(day, w["rain"]), depth))
+        day += timedelta(days=1)
+    return out
+
+
 # ── core ──────────────────────────────────────────────────────────────
-def run(cfg, state, weather, ndvi_series, events, today):
+def run(cfg, state, weather, ndvi_series, events, today, history=None):
     """Pure orchestration step (no I/O): returns (new_state, decision, log_rows, alerts)."""
     alerts, rows = [], []
     soil, crop, irr, ncfg = dict(cfg["soil"]), cfg["crop"], cfg["irrigation"], cfg["ndvi"]
@@ -320,7 +363,25 @@ def run(cfg, state, weather, ndvi_series, events, today):
     if any(not (z.get("area_m2") and z.get("flow_lph")) for z in zones):
         missing.append("zones.area_m2 + flow_lph (using the 3 mm/h rate estimate)")
 
+    # satellite self-correction: weight the ensemble members by how well their wet/dry history follows Sentinel-1 radar
+    acfg = cfg.get("assimilation", {})
+    a_mode = acfg.get("mode", "auto")
+    a_window = int(acfg.get("window_days", 300))
+    params = [U.member_params(i, base, sd) for i in range(U.N_MEMBERS)]
+    assim = {}
+    if history and history.get("sar") and a_mode != "off":
+        wx_all = dict(history.get("weather") or {}); wx_all.update(weather)
+        for z in zones:
+            fl_z = M.zone_flow(z)
+            forcing = build_forcing(z["id"], fl_z, yesterday - timedelta(days=a_window), yesterday, wx_all, series, crop, ncfg,
+                                    irr, confirmed, irrig_min, rain_override)
+            if len(forcing) < A.SPINUP_DAYS + 30:
+                alerts.append(f"Radar check skipped for zone {z['id']}: only {len(forcing)} consecutive days of weather history.")
+                continue
+            assim[z["id"]] = A.assimilate(forcing, params, history["sar"], today, a_window, a_mode)
+
     dec_zones, sequence, runs = [], [], {}
+    zones_changed = []
     for z in zones:
         zid = z["id"]; d_mm = dr.get(zid, 0.0)
         decision, reason = M.decide(d_mm, taw, p, stress, fwd, irr["rain_skip_mm"], irr["stress_trigger_fraction_of_raw"])
@@ -334,10 +395,35 @@ def run(cfg, state, weather, ndvi_series, events, today):
                 minutes = min(minutes, irr["max_daily_min"])
                 if minutes == 0:
                     decision, reason = "NO_RUN", reason + f" — run under {irr['min_run_min']} min, carried over"
-        if minutes:
-            sequence.append(zid); runs[str(zid)] = round(minutes, 1)
         unc = U.summarize(ens[zid], base, sd, stress, fwd, irr["rain_skip_mm"], irr["stress_trigger_fraction_of_raw"],
                           irr["efficiency"], fl, irr["max_run_min"], irr["min_run_min"], decision)
+        a = assim.get(zid)
+        if a and a["weights"] and a["final_dr"]:
+            post = U.summarize(a["final_dr"], base, sd, stress, fwd, irr["rain_skip_mm"], irr["stress_trigger_fraction_of_raw"],
+                               irr["efficiency"], fl, irr["max_run_min"], irr["min_run_min"], decision, weights=a["weights"], params=params)
+            would = "SKIP_RAIN" if decision == "SKIP_RAIN" else ("IRRIGATE" if post["p_irrigate"] >= 0.5 else "NO_RUN")
+            if a["status"] == "active":
+                if would != decision:
+                    zones_changed.append(zid)
+                    reason += f" — radar check: {round(100 * (post['p_irrigate'] if would == 'IRRIGATE' else 1 - post['p_irrigate']))}% of radar-matched model runs say {'water is needed' if would == 'IRRIGATE' else 'no water is needed'}"
+                    decision = would
+                    if would == "IRRIGATE":
+                        minutes = None if fl is None else min(post.get("run_minutes_p50", 0.0), irr["max_daily_min"])
+                    else:
+                        minutes = 0.0
+                elif decision == "IRRIGATE" and fl is not None and post.get("run_minutes_p50"):
+                    minutes = min(post["run_minutes_p50"], irr["max_daily_min"])      # amount corrected by the radar-matched runs
+                if decision == "IRRIGATE" and minutes is not None and minutes < irr["min_run_min"]:
+                    decision, minutes = "NO_RUN", 0.0
+                    reason += f" — corrected run is under {irr['min_run_min']} min, carried over"
+                post["agrees_with_decision"] = True
+                post["radar_corrected"] = True
+                unc = post
+            else:
+                unc["shadow"] = {"p_irrigate": post["p_irrigate"], "would_decide": would,
+                                 "would_run_minutes": post.get("run_minutes_p50")}
+        if minutes:
+            sequence.append(zid); runs[str(zid)] = round(minutes, 1)
         dec_zones.append({"id": zid, "name": z["name"], "dr_mm": round(d_mm, 2), "raw_mm": round(raw, 1),
                           "taw_mm": round(taw, 1), "dr_pct": round(100 * d_mm / taw, 1),
                           "decision": decision, "reason": reason,
@@ -363,6 +449,9 @@ def run(cfg, state, weather, ndvi_series, events, today):
                  "source": soil.get("source", "config")},
         "uncertainty": {"members": U.N_MEMBERS, "soil_measured": soil_cal, "crop_confirmed": crop_conf,
                         "assumed_error_1sigma": sd, "summary": farm_unc},
+        "assimilation": (dict(next(iter(assim.values()))["report"], zones_changed=zones_changed) if assim else
+                         {"status": "off" if a_mode == "off" or not (history and history.get("sar")) else "unavailable",
+                          "message": "no radar data this run: decisions use the model alone"}),
         "zones": dec_zones, "sequence": sequence}
     new_state = {"updated": now.isoformat(timespec="seconds"), "date": balanced_to.isoformat(),
                  "dr": {str(k): round(v, 3) for k, v in dr.items()},
@@ -408,15 +497,29 @@ def main():
         send_alert(f"Weather call failed ({exc}); no new decision was written — the gateway keeps the previous one until it is 48 h old.")
         raise
     ndvi_series = {}
+    ee = zones_geojson = None
     try:
         sys.path.insert(0, str(ROOT / "scripts"))
         import ndvi_pipeline as P
         ee = P.init_earth_engine()
         zones_geojson = P.farm_geojson()
-        ndvi_series = fetch_ndvi_series(ee, cfg, zones_geojson)
-        log(f"{len(ndvi_series)} clean scenes in the last 120 days")
+        ndvi_series = fetch_ndvi_series(ee, cfg, zones_geojson, days_back=330)
+        log(f"{len(ndvi_series)} clean scenes in the last 330 days")
     except Exception as exc:
         send_alert(f"Earth Engine NDVI failed ({exc}); using the stored NDVI history / stage curve.")
+    history = {"weather": {}, "sar": load_json(DATA / "sar_series.json", [])}
+    try:
+        if ee is not None and zones_geojson is not None and cfg.get("assimilation", {}).get("mode", "auto") != "off":
+            new_rows = sar_fetch.fetch_sar_series(ee, zones_geojson, days_back=330)
+            history["sar"] = update_sar_store(new_rows)
+            log(f"{len(new_rows)} Sentinel-1 passes in the last 330 days ({len(history['sar'])} stored)")
+    except Exception as exc:
+        send_alert(f"Sentinel-1 radar fetch failed ({exc}); using the stored radar series.")
+    try:
+        history["weather"] = fetch_weather_history(cfg)
+    except Exception as exc:
+        send_alert(f"Weather history failed ({exc}); the radar check will be skipped this run.")
+        history["sar"] = []
     soil = cfg["soil"]
     if soil.get("auto_estimate") and not soil.get("calibrated"):
         est = state.get("soil_estimate")
@@ -429,7 +532,7 @@ def main():
                 log(f"soil estimate: FC {new['theta_fc']} WP {new['theta_wp']} (sand {new['sand']}, clay {new['clay']}, OM {new['om_pct']}%)")
             except Exception as exc:
                 send_alert(f"Soil estimate from SoilGrids failed ({exc}); using {'the cached estimate' if est else 'the config values'}.")
-    new_state, decision, rows, alerts = run(cfg, state, weather, ndvi_series, load_events(cfg), today)
+    new_state, decision, rows, alerts = run(cfg, state, weather, ndvi_series, load_events(cfg), today, history)
     for a in alerts:
         send_alert(a)
     n = append_log(rows)

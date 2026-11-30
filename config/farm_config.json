@@ -106,5 +106,10 @@
       "port": 1883,
       "topic": "agrisat/dediapada-farm-01/confirmed"
     }
+  },
+  "assimilation": {
+    "mode": "auto",
+    "window_days": 300,
+    "_note": "auto = radar check corrects decisions only after it validated itself on unseen Sentinel-1 passes; shadow = report only; off = disabled"
   }
 }

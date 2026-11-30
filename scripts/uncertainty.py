@@ -87,29 +87,53 @@ def confidence_level(p_irrigate):
     return "MEDIUM" if agreement >= 0.75 else "LOW"
 
 
+def wpercentile(values, weights, q):
+    """Weighted quantile (step version) used once ensemble members carry satellite-derived weights."""
+    pairs = sorted(zip(values, weights))
+    total = sum(w for _, w in pairs)
+    if not pairs or total <= 0:
+        return None
+    target, cum = q * total, 0.0
+    for v, w in pairs:
+        cum += w
+        if cum >= target - 1e-12:
+            return v
+    return pairs[-1][0]
+
+
 def summarize(members, base, sd, stress_flag, forecast_rain_mm, rain_skip_mm, stress_fraction,
-              efficiency, flow, max_min, min_min, nominal_decision):
-    """What the ensemble says for one zone today. `flow` = (area_m2, flow_lph) or None."""
-    n_irrigate, minutes, drs = 0, [], []
-    for i, dr in enumerate(members):
-        pr = member_params(i, base, sd)
+              efficiency, flow, max_min, min_min, nominal_decision, weights=None, params=None):
+    """What the ensemble says for one zone today. `flow` = (area_m2, flow_lph) or None.
+    `weights` (optional, one per member, from the radar check in assimilate.py) make members that matched the satellite count
+    more; without them every member counts equally."""
+    params = params or [member_params(i, base, sd) for i in range(len(members))]
+    w = list(weights) if weights is not None else [1.0] * len(members)
+    wsum = sum(w)
+    p_num, minutes, drs = 0.0, [], []
+    for dr, pr, wi in zip(members, params, w):
         decision, _ = M.decide(dr, pr["taw"], pr["p"], stress_flag, forecast_rain_mm, rain_skip_mm, stress_fraction)
         drs.append(dr)
         need = decision == "IRRIGATE"
-        n_irrigate += need
+        p_num += wi * need
         if flow:
             minutes.append(M.run_time_minutes(dr, efficiency, flow[0], flow[1], max_min, min_min) if need else 0.0)
-    p = n_irrigate / len(members)
+    p = p_num / wsum
     level = confidence_level(p)
+    if weights is None:
+        q = lambda vals, qq: percentile(vals, qq)
+        mins_vals, mins_w = [m for m in minutes if m > 0], None
+        pct = lambda vals, ww, qq: percentile(vals, qq)
+    else:
+        pct = lambda vals, ww, qq: wpercentile(vals, ww, qq)
+        mins_vals = [m for m in minutes if m > 0]
+        mins_w = [wi for m, wi in zip(minutes, w) if m > 0]
     out = {"p_irrigate": round(p, 2), "confidence": level,
            "agrees_with_decision": (p >= 0.5) == (nominal_decision == "IRRIGATE"),
-           "dr_mm_p10": round(percentile(drs, 0.10), 1), "dr_mm_p50": round(percentile(drs, 0.50), 1),
-           "dr_mm_p90": round(percentile(drs, 0.90), 1)}
+           "dr_mm_p10": round(pct(drs, w, 0.10), 1), "dr_mm_p50": round(pct(drs, w, 0.50), 1),
+           "dr_mm_p90": round(pct(drs, w, 0.90), 1)}
     if flow:
-        needed = [m for m in minutes if m > 0]
-        out.update(run_minutes_p10=round(percentile(needed, 0.10), 1) if needed else 0.0,
-                   run_minutes_p50=round(percentile(needed, 0.50), 1) if needed else 0.0,
-                   run_minutes_p90=round(percentile(needed, 0.90), 1) if needed else 0.0)
+        for name, qq in (("p10", 0.10), ("p50", 0.50), ("p90", 0.90)):
+            out["run_minutes_" + name] = round(pct(mins_vals, mins_w, qq), 1) if mins_vals else 0.0
     return out
 
 
