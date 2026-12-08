@@ -68,3 +68,6 @@ run_date,scene_date,scene_age_days,scenes_in_composite,zone,ndvi,pixels,status,e
 2026-12-07,2026-12-02,5,14,Zone 1 – Boys Hostel,0.2741,28,MODERATE,2.2,0,0.96
 2026-12-07,2026-12-02,5,14,Zone 2 – Main College,0.3351,76,MODERATE,2.2,0,0.96
 2026-12-07,2026-12-02,5,14,Zone 3 – Diploma College,0.5604,41,THRIVING,2.2,0,0.96
+2026-12-08,2026-12-07,1,14,Zone 1 – Boys Hostel,0.2735,28,MODERATE,2.2,0,0.92
+2026-12-08,2026-12-07,1,14,Zone 2 – Main College,0.334,76,MODERATE,2.2,0,0.92
+2026-12-08,2026-12-07,1,14,Zone 3 – Diploma College,0.5664,41,THRIVING,2.2,0,0.92
