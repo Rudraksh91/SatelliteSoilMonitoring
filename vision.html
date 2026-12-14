@@ -44,7 +44,9 @@
   <div><b>Swipe sideways</b> next view</div>
   <div><b>Point a finger</b> ask what a part is</div>
   <div><b>Swipe up / down</b> wiring step by step</div>
+  <div><b>Zoom on Satellite</b> takes it apart</div>
   <div><b>Hold a fist</b> reset</div>
+  <div><b>Point at a button, pinch</b> press it</div>
   <div class="dim">Without camera: drag, scroll, mouse over, ← → ↑ ↓, R</div>
 </section>
 <div id="finger"></div>
@@ -59,6 +61,7 @@
 <script type="module">
 import * as THREE from 'three';
 import { R, stars, earth, satelliteFactory, liveOrbits } from './vision/space.js';
+import { partFactory } from './vision/models.js';
 const $ = id => document.getElementById(id);
 const GREEN = 0x4cc38a, CYAN = 0x52c2d8, AMBER = 0xffb432;
 const STATUS = { STRESSED: AMBER, MODERATE: CYAN, HEALTHY: GREEN, THRIVING: 0x7fff7f, HOLD: 0x8888ff };
@@ -94,7 +97,8 @@ const llv = (lat, lng, r) => { const a = lat * Math.PI / 180, o = lng * Math.PI 
 const globe = new THREE.Group(), world = earth(renderer), makeSatellite = satelliteFactory(renderer);
 globe.add(world, stars());
 const keyLight = new THREE.DirectionalLight(0xfff4e6, 2.6); keyLight.position.set(5, 3, 7);
-scene.add(keyLight, new THREE.HemisphereLight(0x8fb4ff, 0x14100a, 0.5));
+const fillLight = new THREE.HemisphereLight(0x8fb4ff, 0x14100a, 0.5);
+scene.add(keyLight, fillLight);
 const farmAt = llv(FARM.lat, FARM.lng, R * 1.012);
 const pin = new THREE.Mesh(new THREE.SphereGeometry(0.014, 16, 12), new THREE.MeshBasicMaterial({ color: AMBER }));
 pin.position.copy(farmAt);
@@ -203,37 +207,57 @@ const panels = [
 
 // views 5-7: wiring and system diagrams
 const DEPTH = 0.22;
-function buildDiagram(spec) {
+const parts = partFactory(renderer, { satellite: makeSatellite });
+function buildDiagram(spec, kind) {
   const group = new THREE.Group(), inner = new THREE.Group(), pins = {}, picks = [], items = { parts: [], wires: [] };
   group.add(inner);
-  const flat = color => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55 });
+  const wireMat = color => new THREE.MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.15, transparent: true, emissive: color, emissiveIntensity: 0.12 });
+  const plug = new THREE.BoxGeometry(0.048, 0.048, 0.1), plugMat = new THREE.MeshStandardMaterial({ color: 0x0d0e10, roughness: 0.4 });
   spec.parts.forEach(p => {
-    const box = new THREE.BoxGeometry(p.w, p.h, DEPTH), mesh = new THREE.Mesh(box, flat(p.color));
-    mesh.position.set(p.x, p.y, 0);
-    mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(box), new THREE.LineBasicMaterial({ color: WHITE_EDGE, transparent: true, opacity: 0.5 })));
-    const name = label(p.name, '#ffffff', 0.15); name.position.set(p.x, p.y, DEPTH + 0.12);
-    mesh.userData = { kind: 'part', part: p };
-    for (const [k, [dx, dy]] of Object.entries(p.pins)) {
-      pins[p.id + '.' + k] = new THREE.Vector3(p.x + dx, p.y + dy, 0);
-      const dot = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd58a })); dot.position.copy(pins[p.id + '.' + k]); inner.add(dot);
-    }
-    inner.add(mesh, name); picks.push(mesh); items.parts.push({ mesh, name });
+    const model = parts.build(p, kind), top = parts.height(p.id);
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(p.w, p.h, top + 0.1), new THREE.MeshBasicMaterial({ visible: false }));
+    hit.position.set(p.x, p.y, (top + 0.1) / 2); hit.userData = { kind: 'part', part: p };
+    const outline = new THREE.LineSegments(new THREE.EdgesGeometry(hit.geometry), new THREE.LineBasicMaterial({ color: AMBER })); outline.position.copy(hit.position); outline.visible = false;
+    const name = label(p.name, '#dfffee', 0.13); name.position.set(p.x, p.y - p.h / 2 - 0.12, 0.3);
+    for (const [k, [dx, dy]] of Object.entries(p.pins)) pins[p.id + '.' + k] = new THREE.Vector3(p.x + dx, p.y + dy, p.id === 'bat' && k === 'minus' ? 0.4 : top);
+    inner.add(model, hit, outline, name); picks.push(hit); items.parts.push({ outline });
   });
-  spec.wires.forEach((w, i) => {
-    const a = pins[w.from], b = pins[w.to], mid = a.clone().lerp(b, 0.5);
-    mid.z = 0.3 + (i % 6) * 0.13;                      // different heights, so crossing wires separate when you turn the model
-    const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
-    const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 40, 0.02, 6), new THREE.MeshBasicMaterial({ color: w.color, transparent: true }));
+  spec.wires.forEach((w, i) => {                        // jumper wires: up out of the terminal, across, and down again
+    const a = pins[w.from], b = pins[w.to], lift = 0.28 + (i % 6) * 0.11;      // different heights, so crossing wires separate when you turn the model
+    const up = v => new THREE.Vector3(v.x, v.y, v.z + lift);
+    const curve = new THREE.CubicBezierCurve3(a.clone().setZ(a.z + 0.08), up(a), up(b), b.clone().setZ(b.z + 0.08));
+    const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 48, 0.019, 8), wireMat(w.color));
+    const ends = [a, b].map(v => { const m = new THREE.Mesh(plug, plugMat); m.position.set(v.x, v.y, v.z + 0.05); inner.add(m); return m; });
     const fat = new THREE.Mesh(new THREE.TubeGeometry(curve, 20, 0.07, 4), new THREE.MeshBasicMaterial({ visible: false }));   // easier to point at
     fat.userData = { kind: 'wire', index: i };
-    inner.add(tube, fat); picks.push(fat); items.wires.push({ tube, fat, curve });
+    inner.add(tube, fat); picks.push(fat); items.wires.push({ tube, fat, curve, ends });
   });
+  // the board everything is mounted on
+  const box = new THREE.Box3(); spec.parts.forEach(p => box.expandByPoint(new THREE.Vector3(p.x - p.w / 2 - 0.3, p.y - p.h / 2 - 0.35, 0)).expandByPoint(new THREE.Vector3(p.x + p.w / 2 + 0.3, p.y + p.h / 2 + 0.3, 0)));
+  if (kind !== 'system') {
+    const size = box.getSize(new THREE.Vector3()), mount = new THREE.Mesh(new THREE.BoxGeometry(size.x, size.y, 0.08), new THREE.MeshStandardMaterial({ color: 0x1a2b28, roughness: 0.85 }));
+    mount.position.copy(box.getCenter(new THREE.Vector3())).setZ(-0.07); inner.add(mount);
+  }
   inner.position.x = -new THREE.Box3().setFromObject(inner).getCenter(new THREE.Vector3()).x;
-  const bead = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff })); inner.add(bead);
-  return { spec, group, picks, items, bead, step: 0, chosen: null };
+  const bead = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff })); inner.add(bead);
+  const tags = [0, 1].map(() => ({ sprite: null, text: '' }));
+  return { spec, group, inner, picks, items, bead, tags, step: 0, chosen: null };
 }
-const WHITE_EDGE = 0xe8fff4;
-const diagrams = ['system', 'pi', 'node'].map(k => buildDiagram(AgriWiring[k]));
+// "pin 16" flags on the two ends of the wire being looked at
+const PIN_NAME = { vcc: 'VCC', gnd: 'GND', in1: 'IN1', in2: 'IN2', in3: 'IN3', com: 'COM', no1: 'NO1', no2: 'NO2', no3: 'NO3', g32: 'GPIO32', g33: 'GPIO33', g13: 'GPIO13', v5: '5V', plus: '+', minus: '−' };
+function tagEnds(dg, wireIndex) {
+  const w = wireIndex < 0 ? null : dg.spec.wires[wireIndex];
+  dg.tags.forEach((tag, i) => {
+    const end = w && (i ? w.to : w.from), pin = end?.split('.')[1];
+    const text = !pin ? '' : /^p\d+$/.test(pin) ? 'pin ' + pin.slice(1) : PIN_NAME[pin] || '';
+    if (tag.sprite) { dg.inner.remove(tag.sprite); tag.sprite.material.map.dispose(); tag.sprite = null; }
+    if (!text) return;
+    tag.sprite = label(text, '#ffd54a', 0.15);
+    tag.sprite.position.copy(dg.items.wires[wireIndex].curve.getPoint(i)).add(new THREE.Vector3(i ? -0.14 : 0.14, 0.11, 0.2));
+    dg.inner.add(tag.sprite);
+  });
+}
+const diagrams = ['system', 'pi', 'node'].map(k => buildDiagram(AgriWiring[k], k));
 diagrams.forEach(dg => views.push({ name: dg.spec.title, group: dg.group, home: [-0.12, 0.18], dist: 9.6, diagram: dg }));
 views.slice(4).forEach(v => { v.group.visible = false; scene.add(v.group); });
 
@@ -244,14 +268,15 @@ function paint(dg) {
     const built = !dg.step || i < dg.step;
     const lit = !c ? (!dg.step || i === dg.step - 1) : c.kind === 'wire' ? c.index === i
       : [dg.spec.wires[i].from, dg.spec.wires[i].to].some(e => e.startsWith(c.part.id + '.'));
-    w.tube.visible = w.fat.visible = built; w.tube.material.opacity = lit ? 1 : 0.18;
+    w.tube.visible = w.fat.visible = built && dg.inner.userData.wired !== false; w.tube.material.opacity = lit ? 1 : 0.18; w.ends.forEach(e => e.visible = built);
   });
-  dg.items.parts.forEach(({ mesh }, i) => mesh.material.opacity = c?.kind === 'part' && c.part === dg.spec.parts[i] ? 0.95 : 0.55);
+  tagEnds(dg, c ? (c.kind === 'wire' ? c.index : -1) : dg.step - 1);
+  dg.items.parts.forEach(({ outline }, i) => outline.visible = c?.kind === 'part' && c.part === dg.spec.parts[i]);
   if (views[current].diagram !== dg) return;
   document.querySelectorAll('.wire').forEach((b, i) => b.classList.toggle('on', c?.kind === 'wire' ? c.index === i : dg.step === i + 1));
   const w = c?.kind === 'wire' ? dg.spec.wires[c.index] : !c && dg.step ? dg.spec.wires[dg.step - 1] : null;
   $('info').textContent = w ? `${dg.step && !c ? 'Step ' + dg.step + ' of ' + dg.spec.wires.length + '. ' : ''}${endName(dg, w.from)} → ${endName(dg, w.to)}: ${w.text}`
-    : c?.kind === 'part' ? `${c.part.name}: ${c.part.info}` : 'Point at a part or wire. Swipe up to build it step by step.';
+    : c?.kind === 'part' ? `${c.part.name}: ${c.part.info}` : dg.spec.hint || 'Point at a part or wire. Swipe up to build it step by step.';
 }
 const diagramPanel = dg => `<h2>${esc(dg.spec.title.toUpperCase())}</h2><p class="warn">${esc(dg.spec.note)}</p><div id="info" aria-live="polite"></div>` +
   dg.spec.wires.map((w, i) => `<button class="wire" data-i="${i}"><span class="dot" style="background:#${w.color.toString(16).padStart(6, '0')}"></span>${i + 1}. ${esc(w.name)}</button>`).join('');
@@ -262,6 +287,7 @@ $('panel').addEventListener('click', e => {
 });
 function stepBy(n) {
   const dg = views[current].diagram; if (!dg) return;
+  if (dg === sat2 && n > 0 && dist > 5.5) dist = APART.open;        // stepping through the wiring opens it first
   dg.step = clamp(dg.step + n, 0, dg.spec.wires.length); dg.chosen = null; paint(dg);
   document.querySelectorAll('.wire')[dg.step - 1]?.scrollIntoView({ block: 'nearest' });
 }
@@ -270,27 +296,84 @@ function pickAt(x, y) {                                 // screen pixels
   const dg = views[current].diagram; if (!dg) return;
   ray.setFromCamera(new THREE.Vector2(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2), camera);
   const hit = ray.intersectObjects(dg.picks.filter(o => o.visible), false)[0];
+  if (hit) hit.object.updateWorldMatrix(true, false);
   if (!hit) return;                                     // keep the last answer on screen so it can be read
   const u = hit.object.userData;
   if (dg.chosen && (u.kind === 'wire' ? dg.chosen.index === u.index : dg.chosen.part === u.part)) return;
   dg.chosen = u; paint(dg);
 }
-let fingerUntil = 0;
+let fingerUntil = 0, overButton = null;
 function fingerAt(x, y) {                               // the middle of the camera picture reaches the whole screen
   const px = clamp((x - 0.2) / 0.6, 0, 1) * innerWidth, py = clamp((y - 0.2) / 0.6, 0, 1) * innerHeight;
   $('finger').style.cssText = `display:block;left:${px}px;top:${py}px`; fingerUntil = performance.now() + 200;
   pickAt(px, py);
+  const el = document.elementFromPoint(px, py)?.closest('header button, header a');
+  if (el) overButton = { el, t: performance.now() };
 }
 
-// last view: the satellite up close
-const closeUp = new THREE.Group(), hero = new THREE.Group(), craft = makeSatellite();
-craft.position.y = -2.4; hero.add(craft); hero.scale.setScalar(0.42);   // spin about the middle of the whole craft
-closeUp.add(hero, stars()); closeUp.visible = false; scene.add(closeUp);
-views.push({ name: 'Satellite', group: closeUp, home: [-1.0, 0.55], dist: 7 });
-panels.push(() => '<h2>SENTINEL-2</h2><p>The satellite that photographs your farm.</p>' + rows([
-  '<b>Gold foil</b><br>Insulation that keeps the electronics at a steady temperature.', '<b>Camera (MSI)</b><br>Faces the ground. 13 colour bands, 290 km strip, 10 m detail.',
-  '<b>Solar wing</b><br>Three panels that power the satellite.', '<b>Orbit</b><br>About 786 km high, one round in about 100 minutes.']) +
-  '<p class="dim">A model drawn for this page, not an exact engineering copy.</p>');
+// last view: the satellite, which comes apart as you zoom in
+const APART = { closed: 7, open: 4 };                     // zoom distances: whole satellite ... fully apart
+const sat2 = (() => {
+  const spec = AgriWiring.satellite, group = new THREE.Group(), inner = new THREE.Group(), picks = [], items = { parts: [], wires: [] }, units = [];
+  group.add(inner);
+  spec.parts.forEach(p => {
+    const node = parts.unit(p.id), hit = new THREE.Mesh(new THREE.BoxGeometry(p.w, p.h, 0.7), new THREE.MeshBasicMaterial({ visible: false }));
+    hit.userData = { kind: 'part', part: p };
+    const outline = new THREE.LineSegments(new THREE.EdgesGeometry(hit.geometry), new THREE.LineBasicMaterial({ color: AMBER })); outline.visible = false;
+    const name = label(p.name, '#dfffee', 0.15); name.position.set(0, -p.h / 2 - 0.13, 0.4);
+    node.add(hit, outline, name); inner.add(node); picks.push(hit); items.parts.push({ outline });
+    units.push({ p, node, hit, name, pose: spec.poses[p.id] });
+  });
+  const invisible = new THREE.MeshBasicMaterial({ visible: false });
+  spec.wires.forEach((w, i) => {
+    const tube = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: w.color, transparent: true }));
+    const fat = new THREE.Mesh(new THREE.BufferGeometry(), invisible); fat.userData = { kind: 'wire', index: i };
+    inner.add(tube, fat); picks.push(fat); items.wires.push({ tube, fat, curve: null, ends: [] });
+  });
+  const bead = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff })); inner.add(bead);
+  const dg = { spec, group, inner, picks, items, bead, tags: [0, 1].map(() => ({ sprite: null })), step: 0, chosen: null, space: true };
+  let shown = -1, last = 0;
+  dg.explode = target => {                                 // glide towards how far apart it should be
+    const now = performance.now(), step = Math.min(1, (now - last) / 140); last = now;
+    const e = shown < 0 || Math.abs(target - shown) < 0.004 ? target : shown + (target - shown) * step;
+    if (e === shown) return;
+    shown = e;
+    const at = {};
+    for (const u of units) {
+      const open = e * e * (3 - 2 * e), shell = u.p.id === 'shell';
+      u.node.position.set(...u.pose.from).lerp(new THREE.Vector3(...u.pose.to), open);
+      // inside units are tucked small inside the gold body while it is closed
+      const inside = !shell && !['swing', 'strack', 'gps', 'msi', 'xband', 'thr'].includes(u.p.id);
+      u.node.scale.setScalar(shell ? 1 - 0.65 * open : inside ? 0.45 + 0.55 * open : 1);
+      u.name.visible = e > 0.35; u.hit.visible = e > 0.35 ? true : shell;
+      at[u.p.id] = u.node.position;
+    }
+    items.wires.forEach((w, i) => {
+      const a = at[spec.wires[i].from.split('.')[0]].clone(), b = at[spec.wires[i].to.split('.')[0]].clone(), lift = new THREE.Vector3(0, 0, 0.5 + (i % 4) * 0.14);
+      w.curve = new THREE.CubicBezierCurve3(a, a.clone().add(lift), b.clone().add(lift), b);
+      w.tube.geometry.dispose(); w.tube.geometry = new THREE.TubeGeometry(w.curve, 32, 0.018, 6);
+      w.fat.geometry.dispose(); w.fat.geometry = new THREE.TubeGeometry(w.curve, 16, 0.07, 4);
+    });
+    inner.userData.wired = e > 0.35;
+    paint(dg);
+  };
+  return dg;
+})();
+sat2.group.visible = false; sat2.group.add(stars()); scene.add(sat2.group);
+views.push({ name: 'Satellite', group: sat2.group, home: [-0.08, 0.12], dist: APART.closed, diagram: sat2 });
+const FARM_STEPS = [
+  ['Sunlight hits your crop', 'Healthy leaves soak up red light and throw back near-infrared light.'],
+  ['The camera records it', 'Every few days Sentinel-2 passes over and photographs your fields in 13 colours.'],
+  ['Data comes down', 'The pictures go to a ground station and are published free by the European programme.'],
+  ['Our daily job reads them', 'Cloudy pixels are removed. NDVI = crop growth (B8, B4). NDMI = water in leaves (B8, B11). NDRE = leaf chlorophyll (B8A, B5).'],
+  ['Water decision', 'NDVI sets how much the crop drinks. With the weather, the model decides whether to irrigate, and for how long.'],
+];
+panels.push(() => `<h2>SENTINEL-2</h2><p class="dim">${esc(sat2.spec.note)}</p><button id="apart">Take apart / put together</button><div id="info" aria-live="polite"></div>` +
+  '<h2>HOW IT HELPS YOUR FARM</h2>' + rows(FARM_STEPS.map(([a, b], i) => `<b>${i + 1}. ${esc(a)}</b><br>${esc(b)}`)) +
+  '<p class="dim">It cannot see through cloud, and it measures the crop, not the soil moisture directly.</p><h2>INSIDE WIRING</h2>' +
+  sat2.spec.wires.map((w, i) => `<button class="wire" data-i="${i}"><span class="dot" style="background:#${w.color.toString(16).padStart(6, '0')}"></span>${i + 1}. ${esc(w.name)}</button>`).join('') +
+  '<p class="dim">Orange = power, green = control, blue = picture data.</p>');
+$('panel').addEventListener('click', e => { if (e.target.id === 'apart') dist = dist < 5.5 ? APART.closed : APART.open; });
 
 function liveRows() {
   const box = document.getElementById('live'); if (!box) return;
@@ -306,6 +389,8 @@ let current = 0, rx = 0, ry = 0, dist = 6;
 function show(i) {
   current = (i + views.length) % views.length;
   views.forEach((v, k) => v.group.visible = k === current);
+  const indoors = !!views[current].diagram && !views[current].diagram.space;                 // softer light on the hardware, hard sunlight in space
+  keyLight.intensity = indoors ? 1.5 : 2.6; fillLight.intensity = indoors ? 0.25 : 0.5;
   [...$('tabs').children].forEach((b, k) => b.classList.toggle('on', k === current));
   $('panel').innerHTML = panels[current]();
   liveRows(); fitPanel(); $('panel').scrollTop = 0;
@@ -347,6 +432,7 @@ let tracker = null, stream = null, lastFrame = -1, wasPinch = [];
 const BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
 function stop(message) {
   stream?.getTracks().forEach(t => t.stop()); stream = null;
+  try { sessionStorage.setItem('agrisat-hands', '0'); } catch (e) { /* not remembered */ }
   $('view').style.display = 'none'; $('start').textContent = 'Start camera'; $('state').textContent = message;
 }
 $('start').onclick = async () => {
@@ -367,6 +453,7 @@ $('start').onclick = async () => {
       });
     }
     $('view').style.display = 'block'; $('start').textContent = 'Stop camera'; $('state').textContent = 'Show your hands';
+    try { sessionStorage.setItem('agrisat-hands', '1'); } catch (e) { /* not remembered */ }
   } catch (e) {
     stop('Camera or hand model failed: ' + (e.message || e.name));
   }
@@ -380,6 +467,8 @@ function track(t) {
   const hands = found.map((lm, i) => AgriGestures.readHand(lm, aspect, wasPinch[i]));
   wasPinch = hands.map(h => h.pose === 'pinch');
   control(hands, t).forEach(act);
+  // point at a tab or "← Dashboard", then pinch, to press it
+  if (hands.length === 1 && hands[0].pose === 'pinch' && overButton && t - overButton.t < 900) { overButton.el.click(); overButton = null; }
   skel.width = video.videoWidth; skel.height = video.videoHeight;
   sx.lineWidth = 3;
   found.forEach((lm, i) => {
@@ -390,19 +479,22 @@ function track(t) {
   $('state').textContent = hands.length ? hands.map(h => h.pose).join(' + ') : 'Show your hands';
 }
 
+try { if (sessionStorage.getItem('agrisat-hands') === '1') $('start').click(); } catch (e) { /* start by hand */ }
+
 renderer.setAnimationLoop(t => {
   const v = views[current];
   v.group.rotation.set(rx, ry, 0);
-  camera.position.set(0, 0, dist * Math.max(1, 1.2 / camera.aspect));
+  // on the satellite view, zooming opens it up instead of flying into it
+  if (v.diagram === sat2) sat2.explode(clamp((APART.closed - dist) / (APART.closed - APART.open), 0, 1));
+  camera.position.set(0, 0, (v.diagram === sat2 ? Math.max(dist, APART.closed) + 2 : dist) * Math.max(1, 1.2 / camera.aspect));
   moveFleet(t);
-  if (v.group === closeUp) hero.rotation.z = t * 0.00018;
   pinRing.material.opacity = 0.55 + 0.45 * Math.sin(t * 0.004);
   const zoomed = clamp((dist - R) / (views[0].dist - R), 0.3, 1.2);   // names stay the same size on screen when you zoom
   pinName.scale.copy(pinName.userData.size ||= pinName.scale.clone()).multiplyScalar(zoomed);
   track(performance.now());
   if (performance.now() > fingerUntil) $('finger').style.display = 'none';
   const dg = v.diagram, moving = dg && (dg.chosen?.kind === 'wire' ? dg.chosen.index : !dg.chosen && dg.step ? dg.step - 1 : -1);
-  if (dg) { dg.bead.visible = moving >= 0; if (moving >= 0) dg.bead.position.copy(dg.items.wires[moving].curve.getPoint((t * 0.0006) % 1)); }
+  if (dg) { dg.bead.visible = moving >= 0 && dg.inner.userData.wired !== false; if (moving >= 0) dg.bead.position.copy(dg.items.wires[moving].curve.getPoint((t * 0.0006) % 1)); }
   renderer.render(scene, camera);
 });
 </script>

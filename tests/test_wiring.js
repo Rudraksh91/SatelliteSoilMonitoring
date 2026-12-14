@@ -6,7 +6,7 @@ const W = require('../vision/wiring.js');
 for (const d of Object.values(W)) {
   const pins = new Set(d.parts.flatMap(p => Object.keys(p.pins).map(k => p.id + '.' + k)));
   for (const w of d.wires) assert(pins.has(w.from) && pins.has(w.to), d.title + ': unknown pin in ' + w.name);
-  for (const p of d.parts) assert(d.wires.some(w => [w.from, w.to].some(e => e.startsWith(p.id + '.'))), d.title + ': ' + p.id + ' has no wire');
+  for (const p of d.parts.filter(p => Object.keys(p.pins).length)) assert(d.wires.some(w => [w.from, w.to].some(e => e.startsWith(p.id + '.'))), d.title + ': ' + p.id + ' has no wire');
 }
 const link = (d, a, b) => d.wires.some(w => w.from === a && w.to === b);
 const hw = fs.readFileSync(__dirname + '/../hardware/raspberry_pi/HARDWARE.md', 'utf8');

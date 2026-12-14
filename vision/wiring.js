@@ -9,13 +9,14 @@
   // part: [id, name, x, y, width, height, colour, description, pins{name:[dx,dy]}]
   const part = ([id, name, x, y, w, h, color, info, pins]) => ({ id, name, x, y, w, h, color, info, pins: pins || {} });
   const wire = ([from, to, color, name, text]) => ({ from, to, color, name, text });
+  const header = n => [n % 2 ? 0.635 : 0.705, +(0.68 - Math.floor((n - 1) / 2) * 0.07).toFixed(3)];
+  const piPins = Object.fromEntries([2, 4, 6, 16, 18, 22, 34, 36, 37, 39, 40].map(n => ['p' + n, header(n)]));
   const make = (title, note, parts, wires) => ({ title, note, parts: parts.map(part), wires: wires.map(wire) });
 
   const pi = make('Pi wiring', 'Layout A: valves wired to the Raspberry Pi. Design from the setup guide, not yet tested on real hardware. Power OFF while wiring.', [
-    ['pi', 'Raspberry Pi', -2.3, 0.35, 1.2, 2.3, 0x1f7a4d, 'The brain. Raspberry Pi 3, 4 or Zero 2 W running brain.py.',
-      { p2: [0.6, 1.0], p4: [0.6, 0.8], p6: [0.6, 0.6], p16: [0.6, 0.35], p18: [0.6, 0.15], p22: [0.6, -0.05], p34: [0.6, -0.35], p36: [0.6, -0.55], p37: [0.6, -0.75], p39: [0.6, -0.9], p40: [0.6, -1.05] }],
-    ['relay', 'Relay board', 0, 0.75, 1.0, 1.5, 0x2456a8, 'Three channels. Use an ACTIVE-HIGH, opto-isolated board, so valves stay shut while the Pi starts. Join the three COM terminals.',
-      { vcc: [-0.5, 0.6], gnd: [-0.5, 0.4], in1: [-0.5, 0.1], in2: [-0.5, -0.15], in3: [-0.5, -0.4], com: [0.5, -0.65], no1: [0.5, 0.4], no2: [0.5, 0], no3: [0.5, -0.4] }],
+    ['pi', 'Raspberry Pi', -2.35, 0.35, 1.55, 2.35, 0x1f7a4d, 'The brain. Raspberry Pi 3, 4 or Zero 2 W running brain.py. Pin 1 is at the SD card end; even pins are on the board edge.', piPins],
+    ['relay', 'Relay board', 0, 0.75, 1.1, 1.65, 0x2456a8, 'Three channels. Use an ACTIVE-HIGH, opto-isolated board, so valves stay shut while the Pi starts. Join the three COM terminals.',
+      { vcc: [-0.48, 0.6], gnd: [-0.48, 0.42], in1: [-0.48, 0.18], in2: [-0.48, -0.02], in3: [-0.48, -0.22], com: [0.45, -0.66], no1: [0.45, 0.48], no2: [0.45, 0.0], no3: [0.45, -0.5] }],
     ['v1', 'Valve 1', 2.3, 1.55, 0.7, 0.45, 0x8a5a1e, 'Solenoid valve, zone 1. DC valves need a flyback diode across the coil (stripe to +).', { plus: [-0.35, 0], minus: [0.35, 0] }],
     ['v2', 'Valve 2', 2.3, 0.7, 0.7, 0.45, 0x8a5a1e, 'Solenoid valve, zone 2. DC valves need a flyback diode across the coil.', { plus: [-0.35, 0], minus: [0.35, 0] }],
     ['v3', 'Valve 3', 2.3, -0.15, 0.7, 0.45, 0x8a5a1e, 'Solenoid valve, zone 3. DC valves need a flyback diode across the coil.', { plus: [-0.35, 0], minus: [0.35, 0] }],
@@ -59,7 +60,7 @@
     ['fuse', 'Fuse', -1.55, -0.55, 0.5, 0.3, 0x9a8a2a, 'In the load output, before everything else.', { a: [-0.25, 0], b: [0, 0.15], c: [0.25, 0] }],
     ['buck', 'Buck 5 V', -1.35, 0.55, 0.7, 0.55, 0x4a6a5a, 'Lowers 12 V to 5 V. Set it to 5.0 V before connecting the ESP32.', { in: [0, -0.28], plus: [0.35, 0.15], minus: [0.35, -0.15] }],
     ['esp', 'ESP32 LoRa', 0.15, 0.55, 1.0, 1.9, 0x1f7a4d, 'Switches ONE valve. Closes it by itself after 3 minutes without a valid radio message.',
-      { v5: [-0.5, 0.6], gnd: [-0.5, 0.3], g32: [0.5, 0.45], g33: [0.5, -0.45], g13: [0, -0.95], ant: [0, 0.95] }],
+      { v5: [-0.5, 0.6], gnd: [-0.5, 0.3], g32: [0.5, 0.45], g33: [0.5, -0.45], g13: [0.5, -0.7], ant: [0, 0.95] }],
     ['ant', 'Antenna', 0.15, 2.15, 0.2, 0.5, 0xb8c8c0, 'LoRa antenna (866 MHz in India). Never transmit without it. Mount high.', { base: [0, -0.25] }],
     ['relay', 'Relay', 1.7, 0.75, 0.7, 1.0, 0x2456a8, 'One active-high relay module. A 10k resistor from GPIO32 to GND keeps it off while the ESP32 boots.',
       { vcc: [-0.35, 0.35], gnd: [-0.35, 0.1], in: [-0.35, -0.2], com: [0, -0.5], no: [0.35, 0] }],
@@ -113,5 +114,43 @@
     ['n3.out', 'v3.in', GREEN, 'Open valve 3', 'The node switches its relay.'],
   ]);
 
-  return { system, pi, node };
+  // Sentinel-2 taken apart. A teaching layout: what each unit does is real, the positions and cable routes are simplified.
+  // [id, name, width, height, assembled x y z, taken-apart x y z, description]
+  const satParts = [
+    ['shell', 'Gold foil body', 2.0, 2.0, 0, 0, 0, 3.45, 2.0, -0.4, 'Multi-layer insulation. It keeps the electronics from freezing in shadow and overheating in sunlight.'],
+    ['swing', 'Solar wing', 2.4, 0.8, -2.3, 0, 0, -2.95, 1.35, 0, 'Three panels of solar cells turn sunlight into electricity, about 1.7 kW.'],
+    ['pcdu', 'Power unit', 0.8, 0.6, -0.35, -0.2, 0, -1.55, 0.25, 0, 'Shares out the electricity and charges the battery.'],
+    ['sbat', 'Li-ion battery', 0.8, 0.6, -0.35, 0.35, 0, -3.2, -0.55, 0, 'Keeps everything running while the satellite is in the Earth\'s shadow, part of every orbit.'],
+    ['obc', 'Computer', 0.9, 0.7, 0.2, 0.3, 0, -0.1, 0.45, 0, 'The on-board computer. It points the satellite, runs the camera and obeys commands from the ground.'],
+    ['strack', 'Star trackers', 0.8, 0.55, 0, 1.15, 0, -0.1, 2.05, 0, 'Small cameras that look at the stars to know exactly which way the satellite points.'],
+    ['gps', 'GPS antenna', 0.5, 0.5, 0.75, 1.15, 0, 1.45, 2.05, 0, 'GNSS receiver: knows where the satellite is, so every picture lands on the right spot of the map.'],
+    ['wheels', 'Reaction wheels', 0.8, 0.7, 0.25, -0.35, 0, -0.75, -1.55, 0, 'Spinning wheels that turn the satellite gently, without burning fuel.'],
+    ['thr', 'Fuel tank + thrusters', 0.8, 0.8, -0.8, -0.75, 0, -2.2, -2.05, 0, 'Hydrazine fuel and small jets that keep the orbit at about 786 km.'],
+    ['msi', 'Camera (MSI)', 1.2, 1.3, 0.25, -1.3, 0.2, 1.55, 0.45, 0, 'MultiSpectral Instrument: a three-mirror telescope that sees a strip 290 km wide in 13 colours.'],
+    ['vnir', 'VNIR detectors', 0.7, 0.55, 0.55, -0.7, 0, 3.25, 0.95, 0, 'Visible and near-infrared sensors. Red (B4) and near-infrared (B8) at 10 m give NDVI; red edge (B5, B8A) at 20 m gives NDRE.'],
+    ['swir', 'SWIR detectors', 0.7, 0.55, 0.55, -0.35, 0, 3.25, -0.35, 0, 'Short-wave infrared sensors (B11, 20 m). Water in leaves absorbs this light, which gives NDMI. Kept very cold.'],
+    ['mem', 'Data memory', 0.7, 0.55, 0.3, 0.0, 0, 1.25, -1.45, 0, 'Stores the pictures until the satellite is in range of a ground station.'],
+    ['xband', 'X-band antenna', 0.65, 0.65, 0.95, -1.2, 0.2, 2.8, -1.65, 0, 'Sends the pictures down to Earth at about 520 megabits per second.'],
+  ];
+  const POWER = ORANGE, CONTROL = GREEN, DATA = SKY;
+  const satellite = make('Satellite', 'Sentinel-2, the satellite that photographs your farm. Zoom in to take it apart. A teaching model: the layout and cables are simplified.',
+    satParts.map(([id, name, pw, ph, , , , x, y, , info]) => [id, name, x, y, pw, ph, 0, info, id === 'shell' ? {} : { c: [0, 0] }]), [
+    ['swing.c', 'pcdu.c', POWER, 'Solar power', 'Electricity from the solar wing to the power unit.'],
+    ['pcdu.c', 'sbat.c', POWER, 'Battery charge', 'Charges the battery in sunlight; the battery feeds back in shadow.'],
+    ['pcdu.c', 'obc.c', POWER, 'Computer power', 'Power to the on-board computer.'],
+    ['pcdu.c', 'msi.c', POWER, 'Camera power', 'Power to the camera.'],
+    ['strack.c', 'obc.c', CONTROL, 'Which way am I facing', 'The star trackers tell the computer the exact direction.'],
+    ['gps.c', 'obc.c', CONTROL, 'Where am I', 'GPS position and time for every picture.'],
+    ['obc.c', 'wheels.c', CONTROL, 'Turning', 'The computer speeds wheels up or down to keep the camera aimed at the ground.'],
+    ['obc.c', 'thr.c', CONTROL, 'Orbit correction', 'Short thruster firings when ground control asks for them.'],
+    ['msi.c', 'vnir.c', DATA, 'Visible and near-infrared', 'The telescope splits the light; this part goes to the VNIR detectors.'],
+    ['msi.c', 'swir.c', DATA, 'Short-wave infrared', 'The rest of the light goes to the SWIR detectors.'],
+    ['vnir.c', 'mem.c', DATA, 'VNIR picture data', 'Digital pictures into memory.'],
+    ['swir.c', 'mem.c', DATA, 'SWIR picture data', 'Digital pictures into memory.'],
+    ['mem.c', 'xband.c', DATA, 'Downlink', 'From memory, through the antenna, to a ground station. Then it is free for anyone to use.'],
+  ]);
+  satellite.poses = Object.fromEntries(satParts.map(([id, , , , ax, ay, az, x, y, z]) => [id, { from: [ax, ay, az], to: [x, y, z] }]));
+  satellite.hint = 'Zoom in (two pinches apart) to take it apart. Point at a part to learn what it does.';
+
+  return { system, pi, node, satellite };
 });

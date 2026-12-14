@@ -17,6 +17,7 @@
     if (indexOut && gap < (wasPinch ? 0.5 : 0.32)) { pose = 'pinch'; at = { x: (p[4].x + p[8].x) / 2, y: (p[4].y + p[8].y) / 2 }; }
     else if (extended === 0 && !indexOut) pose = 'fist';
     else if (extended === 4) pose = 'open';
+    else if (extended === 2 && d(p[0], p[8]) > d(p[0], p[6]) * 1.1 && d(p[0], p[12]) > d(p[0], p[10]) * 1.1) pose = 'two';
     else if (extended === 1 && indexOut && d(p[0], p[8]) > d(p[0], p[6]) * 1.1) { pose = 'point'; at = p[8]; }
     return { pose, x: at.x / aspect, y: at.y };
   }
