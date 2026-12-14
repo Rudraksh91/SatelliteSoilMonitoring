@@ -114,42 +114,67 @@
     ['n3.out', 'v3.in', GREEN, 'Open valve 3', 'The node switches its relay.'],
   ]);
 
-  // Sentinel-2 taken apart. A teaching layout: what each unit does is real, the positions and cable routes are simplified.
-  // [id, name, width, height, assembled x y z, taken-apart x y z, description]
+  // Sentinel-2 taken apart. A teaching layout: what each unit does is real, the shapes and cable routes are simplified.
+  // [id, name, system, where it sits when assembled (null = tucked inside), description]. Listed in the order they are laid out.
   const satParts = [
-    ['shell', 'Gold foil body', 2.0, 2.0, 0, 0, 0, 3.45, 2.0, -0.4, 'Multi-layer insulation. It keeps the electronics from freezing in shadow and overheating in sunlight.'],
-    ['swing', 'Solar wing', 2.4, 0.8, -2.3, 0, 0, -2.95, 1.35, 0, 'Three panels of solar cells turn sunlight into electricity, about 1.7 kW.'],
-    ['pcdu', 'Power unit', 0.8, 0.6, -0.35, -0.2, 0, -1.55, 0.25, 0, 'Shares out the electricity and charges the battery.'],
-    ['sbat', 'Li-ion battery', 0.8, 0.6, -0.35, 0.35, 0, -3.2, -0.55, 0, 'Keeps everything running while the satellite is in the Earth\'s shadow, part of every orbit.'],
-    ['obc', 'Computer', 0.9, 0.7, 0.2, 0.3, 0, -0.1, 0.45, 0, 'The on-board computer. It points the satellite, runs the camera and obeys commands from the ground.'],
-    ['strack', 'Star trackers', 0.8, 0.55, 0, 1.15, 0, -0.1, 2.05, 0, 'Small cameras that look at the stars to know exactly which way the satellite points.'],
-    ['gps', 'GPS antenna', 0.5, 0.5, 0.75, 1.15, 0, 1.45, 2.05, 0, 'GNSS receiver: knows where the satellite is, so every picture lands on the right spot of the map.'],
-    ['wheels', 'Reaction wheels', 0.8, 0.7, 0.25, -0.35, 0, -0.75, -1.55, 0, 'Spinning wheels that turn the satellite gently, without burning fuel.'],
-    ['thr', 'Fuel tank + thrusters', 0.8, 0.8, -0.8, -0.75, 0, -2.2, -2.05, 0, 'Hydrazine fuel and small jets that keep the orbit at about 786 km.'],
-    ['msi', 'Camera (MSI)', 1.2, 1.3, 0.25, -1.3, 0.2, 1.55, 0.45, 0, 'MultiSpectral Instrument: a three-mirror telescope that sees a strip 290 km wide in 13 colours.'],
-    ['vnir', 'VNIR detectors', 0.7, 0.55, 0.55, -0.7, 0, 3.25, 0.95, 0, 'Visible and near-infrared sensors. Red (B4) and near-infrared (B8) at 10 m give NDVI; red edge (B5, B8A) at 20 m gives NDRE.'],
-    ['swir', 'SWIR detectors', 0.7, 0.55, 0.55, -0.35, 0, 3.25, -0.35, 0, 'Short-wave infrared sensors (B11, 20 m). Water in leaves absorbs this light, which gives NDMI. Kept very cold.'],
-    ['mem', 'Data memory', 0.7, 0.55, 0.3, 0.0, 0, 1.25, -1.45, 0, 'Stores the pictures until the satellite is in range of a ground station.'],
-    ['xband', 'X-band antenna', 0.65, 0.65, 0.95, -1.2, 0.2, 2.8, -1.65, 0, 'Sends the pictures down to Earth at about 520 megabits per second.'],
+    ['msi', 'Camera (MSI)', 'camera', [0.25, -1.3, 0.2], 'MultiSpectral Instrument: the telescope that sees a strip 290 km wide in 13 colours.'],
+    ['csm', 'Shutter (cal.)', 'camera', null, 'Calibration and shutter mechanism. It closes the camera to protect it, and lets in sunlight through a diffuser to check the sensors stay accurate.'],
+    ['mirrors', '3 mirrors', 'camera', null, 'Three curved mirrors gather the light from the fields and focus it.'],
+    ['split', 'Light splitter', 'camera', null, 'A special filter that sends visible and near-infrared light one way and short-wave infrared the other.'],
+    ['vnir', 'VNIR detectors', 'camera', null, 'Visible and near-infrared sensors. Red (B4) and near-infrared (B8) at 10 m give NDVI; red edge (B5, B8A) at 20 m gives NDRE.'],
+    ['swir', 'SWIR detectors', 'camera', null, 'Short-wave infrared sensors (B11, 20 m). Water in leaves absorbs this light, which gives NDMI.'],
+    ['rad', 'Cooling plate', 'camera', null, 'A radiator that sheds heat into space, so the infrared sensors stay very cold (about -78 °C).'],
+    ['vcu', 'Compressor', 'data', null, 'Video and compression unit. Turns the detector signals into numbers and shrinks them.'],
+    ['mem', 'Data memory', 'data', null, 'Stores the pictures until they can be sent down.'],
+    ['xband', 'X-band antenna', 'data', [0.95, -1.2, 0.2], 'Sends the pictures down to a ground station at about 520 megabits per second.'],
+    ['laser', 'Laser link', 'data', null, 'Optical terminal. Can send pictures by laser to a relay satellite when no ground station is in view.'],
+    ['sband', 'S-band antenna', 'data', null, 'The command radio. Ground control sends instructions up and receives health reports.'],
+    ['shell', 'Gold foil body', 'body', [0, 0, 0], 'Multi-layer insulation. It keeps the electronics from freezing in shadow and overheating in sunlight.'],
+    ['obc', 'Computer', 'control', null, 'The on-board computer. It points the satellite, runs the camera and obeys commands from the ground.'],
+    ['strack', 'Star trackers', 'control', [0, 1.15, 0], 'Small cameras that look at the stars to know exactly which way the satellite points.'],
+    ['gps', 'GPS antenna', 'control', [0.75, 1.15, 0], 'GNSS receiver: knows where the satellite is, so every picture lands on the right spot of the map.'],
+    ['rmu', 'Gyroscopes', 'control', null, 'Rate measurement unit. Feels how fast the satellite is turning.'],
+    ['fss', 'Sun sensors', 'control', null, 'Find the Sun, used to keep the solar wing lit and to recover safely after a fault.'],
+    ['mag', 'Magnetometer', 'control', null, "Measures the Earth's magnetic field."],
+    ['mtq', 'Magnet rods', 'control', null, "Magnetorquers. Electromagnets that push against the Earth's magnetic field to slow down the reaction wheels."],
+    ['wheels', 'Reaction wheels', 'control', null, 'Spinning wheels that turn the satellite gently, without burning fuel.'],
+    ['thr', 'Fuel + jets', 'control', [-0.8, -0.75, 0], 'Hydrazine fuel tank and small thrusters that keep the orbit at about 786 km.'],
+    ['swing', 'Solar wing', 'power', [-2.3, 0, 0], 'Three panels of solar cells turn sunlight into electricity, about 1.7 kW.'],
+    ['sadm', 'Solar drive', 'power', null, 'A motor that slowly turns the solar wing so it keeps facing the Sun.'],
+    ['pcdu', 'Power unit', 'power', null, 'Shares out the electricity and charges the battery.'],
+    ['sbat', 'Li-ion battery', 'power', null, "Keeps everything running while the satellite is in the Earth's shadow, part of every orbit."],
   ];
-  const POWER = ORANGE, CONTROL = GREEN, DATA = SKY;
-  const satellite = make('Satellite', 'Sentinel-2, the satellite that photographs your farm. Zoom in to take it apart. A teaching model: the layout and cables are simplified.',
-    satParts.map(([id, name, pw, ph, , , , x, y, , info]) => [id, name, x, y, pw, ph, 0, info, id === 'shell' ? {} : { c: [0, 0] }]), [
-    ['swing.c', 'pcdu.c', POWER, 'Solar power', 'Electricity from the solar wing to the power unit.'],
+  const POWER = ORANGE, CONTROL = GREEN, DATA = SKY, LIGHT = 0xffe066, HEAT = RED;
+  const satellite = make('Satellite', 'Sentinel-2, the satellite that photographs your farm. Zoom in to take it apart. A teaching model: the shapes and cables are simplified.',
+    satParts.map(([id, name, , , info]) => [id, name, 0, 0, 1, 1, 0, info, id === 'shell' ? {} : { c: [0, 0] }]), [
+    ['swing.c', 'sadm.c', POWER, 'Solar power', 'Electricity from the solar wing, through the turning joint.'],
+    ['sadm.c', 'pcdu.c', POWER, 'Power in', 'From the solar drive to the power unit.'],
     ['pcdu.c', 'sbat.c', POWER, 'Battery charge', 'Charges the battery in sunlight; the battery feeds back in shadow.'],
     ['pcdu.c', 'obc.c', POWER, 'Computer power', 'Power to the on-board computer.'],
     ['pcdu.c', 'msi.c', POWER, 'Camera power', 'Power to the camera.'],
+    ['msi.c', 'csm.c', LIGHT, 'Light from the fields', 'Light enters the camera past the open shutter.'],
+    ['csm.c', 'mirrors.c', LIGHT, 'To the mirrors', 'The light falls on the three mirrors.'],
+    ['mirrors.c', 'split.c', LIGHT, 'Focused light', 'The mirrors focus the light onto the splitter.'],
+    ['split.c', 'vnir.c', LIGHT, 'Visible and near-infrared', 'This part of the light goes to the VNIR detectors.'],
+    ['split.c', 'swir.c', LIGHT, 'Short-wave infrared', 'The rest of the light goes to the SWIR detectors.'],
+    ['swir.c', 'rad.c', HEAT, 'Cooling', 'Heat leaves the infrared sensors through the radiator.'],
+    ['vnir.c', 'vcu.c', DATA, 'VNIR signals', 'Detector signals become digital pictures.'],
+    ['swir.c', 'vcu.c', DATA, 'SWIR signals', 'Detector signals become digital pictures.'],
+    ['vcu.c', 'mem.c', DATA, 'Compressed pictures', 'The smaller files are stored.'],
+    ['mem.c', 'xband.c', DATA, 'Downlink', 'Through the antenna to a ground station. Then the pictures are free for anyone to use.'],
+    ['mem.c', 'laser.c', DATA, 'Laser downlink', 'Through a relay satellite when that is quicker.'],
+    ['sband.c', 'obc.c', CONTROL, 'Commands and health', 'Instructions from the ground, and health reports back.'],
+    ['obc.c', 'csm.c', CONTROL, 'Shutter control', 'The computer opens and closes the shutter.'],
     ['strack.c', 'obc.c', CONTROL, 'Which way am I facing', 'The star trackers tell the computer the exact direction.'],
     ['gps.c', 'obc.c', CONTROL, 'Where am I', 'GPS position and time for every picture.'],
+    ['rmu.c', 'obc.c', CONTROL, 'Turning speed', 'The gyroscopes report every small turn.'],
+    ['fss.c', 'obc.c', CONTROL, 'Where is the Sun', 'Sun direction for power and safety.'],
+    ['mag.c', 'obc.c', CONTROL, 'Magnetic field', 'Field reading used to drive the magnet rods.'],
+    ['obc.c', 'mtq.c', CONTROL, 'Magnetic steering', 'The computer switches the magnet rods.'],
     ['obc.c', 'wheels.c', CONTROL, 'Turning', 'The computer speeds wheels up or down to keep the camera aimed at the ground.'],
     ['obc.c', 'thr.c', CONTROL, 'Orbit correction', 'Short thruster firings when ground control asks for them.'],
-    ['msi.c', 'vnir.c', DATA, 'Visible and near-infrared', 'The telescope splits the light; this part goes to the VNIR detectors.'],
-    ['msi.c', 'swir.c', DATA, 'Short-wave infrared', 'The rest of the light goes to the SWIR detectors.'],
-    ['vnir.c', 'mem.c', DATA, 'VNIR picture data', 'Digital pictures into memory.'],
-    ['swir.c', 'mem.c', DATA, 'SWIR picture data', 'Digital pictures into memory.'],
-    ['mem.c', 'xband.c', DATA, 'Downlink', 'From memory, through the antenna, to a ground station. Then it is free for anyone to use.'],
   ]);
-  satellite.poses = Object.fromEntries(satParts.map(([id, , , , ax, ay, az, x, y, z]) => [id, { from: [ax, ay, az], to: [x, y, z] }]));
+  satellite.poses = Object.fromEntries(satParts.map(([id, , system, at]) => [id, { system, at }]));
   satellite.hint = 'Zoom in (two pinches apart) to take it apart. Point at a part to learn what it does.';
 
   return { system, pi, node, satellite };

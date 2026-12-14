@@ -282,6 +282,21 @@ export function partFactory(renderer, extras) {
     xband(k) { const dish = k.add(new THREE.SphereGeometry(0.34, 32, 16, 0, Math.PI * 2, 0, Math.PI / 3), mat(0xdfe3e8, 0.8, 0.35, { side: THREE.DoubleSide }), 0, 0, 0.3); dish.rotation.x = -Math.PI / 2; k.cyl(0.025, 0.24, M.steel, 0, 0, 0.1); k.add(new THREE.ConeGeometry(0.07, 0.11, 16), M.gold, 0, 0, 0.24).rotation.x = -Math.PI / 2; k.cyl(0.12, 0.06, M.grey, 0, 0, -0.02); },
   });
 
+  Object.assign(models, {
+    csm(k) { k.add(new THREE.TorusGeometry(0.3, 0.06, 12, 40), mat(0x8a9096, 0.9, 0.35), 0, 0, 0); k.cyl(0.25, 0.03, mat(0x0b0c0f, 0.5, 0.4), 0, 0, -0.03, 40); const lid = k.box(0.5, 0.2, 0.04, M.white, 0, 0.14, 0.07); lid.rotation.x = -0.5; k.rod(0.03, 0.14, M.steel, -0.38, 0, 0); k.box(0.14, 0.18, 0.14, M.black, -0.46, 0, 0); },
+    mirrors(k) { k.rounded(0.95, 0.6, 0.06, 0.05, mat(0x3a4048, 0.6, 0.45), 0, 0, -0.05); for (const [x, y, r] of [[-0.27, 0.02, 0.17], [0.07, 0.1, 0.11], [0.3, -0.07, 0.14]]) { k.add(new THREE.TorusGeometry(r, 0.02, 8, 36), M.gold, x, y, 0.03); k.add(new THREE.CircleGeometry(r, 36), mat(0xdde8ff, 1, 0.03), x, y, 0.025); } },
+    split(k) { k.rounded(0.55, 0.55, 0.05, 0.04, mat(0x6b7078, 0.7, 0.4), 0, 0, -0.04); const glass = k.box(0.42, 0.42, 0.06, mat(0x7fc8ff, 0.3, 0.05, { transparent: true, opacity: 0.55 }), 0, 0, 0.06); glass.rotation.y = 0.5; k.box(0.012, 0.56, 0.012, mat(0xffe066, 0, 0.3, { emissive: 0xffe066, emissiveIntensity: 0.8 }), -0.02, 0, 0.1).rotation.z = 0.79; },
+    rad(k) { k.box(0.75, 0.6, 0.04, mat(0xe9edf2, 0.35, 0.3), 0, 0, 0); for (let i = 0; i < 9; i++) k.box(0.02, 0.56, 0.05, mat(0xaeb6c0, 0.8, 0.35), -0.32 + i * 0.08, 0, 0.04); k.rod(0.025, 0.85, M.copper, 0, -0.2, 0.08); },
+    vcu(k) { unit(k, 0.75, 0.55, 0.25, mat(0x2f4a5a, 0.55, 0.45)); for (let i = 0; i < 6; i++) k.box(0.045, 0.3, 0.06, M.steel, -0.2 + i * 0.08, 0.04, 0.15); for (const x of [-0.22, 0, 0.22]) k.box(0.13, 0.07, 0.07, M.gold, x, -0.22, 0.13); },
+    laser(k) { unit(k, 0.6, 0.35, 0.3, mat(0xb9bec4, 0.85, 0.4)); k.cyl(0.21, 0.28, mat(0x15171a, 0.4, 0.4), 0, 0.28, 0.08, 36); k.add(new THREE.CircleGeometry(0.16, 36), mat(0x7a1030, 0.9, 0.08, { emissive: 0x3a0010 }), 0, 0.28, 0.225); },
+    sband(k) { k.cyl(0.22, 0.05, mat(0x8a9096, 0.9, 0.4), 0, -0.22, 0, 32); k.add(new THREE.CylinderGeometry(0.035, 0.035, 0.5, 12), M.steel, 0, 0.04, 0.02); for (let i = 0; i < 6; i++) { const t = k.add(new THREE.TorusGeometry(0.1 - i * 0.008, 0.014, 8, 28), M.gold, 0, -0.12 + i * 0.075, 0.02); t.rotation.x = Math.PI / 2 - 0.25; } k.add(new THREE.SphereGeometry(0.05, 16, 10), M.white, 0, 0.32, 0.02); },
+    rmu(k) { unit(k, 0.6, 0.55, 0.25, mat(0x8d949c, 0.8, 0.4), 'GYRO'); for (const [x, y] of [[-0.15, 0.15], [0.15, 0.15]]) { k.cyl(0.09, 0.06, M.steel, x, y, 0.16); k.add(new THREE.TorusGeometry(0.06, 0.012, 8, 24), M.copper, x, y, 0.2); } },
+    fss(k) { for (const x of [-0.22, 0.22]) { k.rounded(0.34, 0.34, 0.16, 0.05, mat(0xc7ccd2, 0.85, 0.35), x, 0, 0); k.cyl(0.11, 0.04, M.black, x, 0, 0.1); k.add(new THREE.SphereGeometry(0.07, 20, 12), mat(0x2a3a70, 1, 0.05), x, 0, 0.1); } },
+    mag(k) { k.box(0.34, 0.3, 0.2, mat(0x30343a, 0.5, 0.5), -0.2, 0, 0); k.rod(0.035, 0.55, M.steel, 0.2, 0, 0); k.box(0.2, 0.2, 0.2, M.gold, 0.52, 0, 0); k.text('MAG', 0.08, -0.2, 0, 0.112); },
+    mtq(k) { [[0.14, 0], [-0.14, 0]].forEach(([y]) => { k.rod(0.05, 0.85, mat(0x50555c, 0.8, 0.4), 0, y, 0); for (let i = 0; i < 16; i++) { const t = k.add(new THREE.TorusGeometry(0.066, 0.016, 8, 20), M.copper, -0.3 + i * 0.04, y, 0); t.rotation.y = Math.PI / 2; } for (const x of [-0.44, 0.44]) k.box(0.05, 0.16, 0.16, M.black, x, y, 0); }); },
+    sadm(k) { k.cyl(0.25, 0.18, mat(0xb9bec4, 0.85, 0.4), 0, 0, 0, 36); k.add(new THREE.TorusGeometry(0.19, 0.035, 10, 36), M.gold, 0, 0, 0.1); k.cyl(0.09, 0.1, M.black, 0, 0, 0.13); k.rod(0.05, 0.3, M.steel, -0.36, 0, 0); k.box(0.1, 0.22, 0.14, M.black, 0.28, 0, 0); },
+  });
+
   const TYPE = { v1: 'valve', v2: 'valve', v3: 'valve', valve: 'valve', modem: 'esp', n1: 'node', n2: 'node', n3: 'node' };
 
   /** How far above the board each part's terminals sit, so wires start on the terminal and not inside it. */

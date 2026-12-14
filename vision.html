@@ -62,6 +62,7 @@
 import * as THREE from 'three';
 import { R, stars, earth, satelliteFactory, liveOrbits } from './vision/space.js';
 import { partFactory } from './vision/models.js';
+import { fieldFactory } from './vision/fields.js';
 const $ = id => document.getElementById(id);
 const GREEN = 0x4cc38a, CYAN = 0x52c2d8, AMBER = 0xffb432;
 const STATUS = { STRESSED: AMBER, MODERATE: CYAN, HEALTHY: GREEN, THRIVING: 0x7fff7f, HOLD: 0x8888ff };
@@ -82,7 +83,6 @@ const resize = () => {
 addEventListener('resize', resize); resize();
 
 const line = (pts, color, opacity = 1) => new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color, transparent: true, opacity }));
-const circle = (r, color, opacity) => line(Array.from({ length: 129 }, (_, i) => { const a = i / 128 * Math.PI * 2; return new THREE.Vector3(r * Math.cos(a), 0, r * Math.sin(a)); }), color, opacity);
 function label(text, color = '#d8f5e8', h = 0.22) {
   const c = document.createElement('canvas'), x = c.getContext('2d'), font = '600 44px ui-monospace,Menlo,monospace';
   x.font = font; c.width = Math.ceil(x.measureText(text).width) + 16; c.height = 60;
@@ -138,9 +138,9 @@ function moveFleet(t) {
 
 const views = [
   { name: 'Globe', group: globe, home: [FARM.lat * Math.PI / 180, -FARM.lng * Math.PI / 180], dist: 6.4 },
-  { name: 'NDVI map', group: new THREE.Group(), home: [-0.45, 0], dist: 5.6 },
-  { name: 'Crop health', group: new THREE.Group(), home: [0.3, -0.35], dist: 6.4 },
-  { name: 'Water', group: new THREE.Group(), home: [0.3, -0.35], dist: 6.4 },
+  { name: 'NDVI map', group: new THREE.Group(), home: [0.8, -0.25], dist: 7.8 },
+  { name: 'Crop health', group: new THREE.Group(), home: [0.42, -0.3], dist: 6.4 },
+  { name: 'Water', group: new THREE.Group(), home: [0.2, -0.3], dist: 7.3 },
 ];
 views.forEach(v => { v.group.visible = false; scene.add(v.group); });
 
@@ -156,33 +156,24 @@ const zones = ndvi?.data.zones || [];
 const daysSince = iso => Math.floor((Date.now() - new Date(iso)) / 864e5);
 const short = z => (z.zone || z.name || '').replace(/^Zone\s*\d+\s*[–-]\s*/i, '');
 
-// view 2: the latest NDVI picture as a floating sheet
+const fields = fieldFactory(label);
+
+// view 2: the latest NDVI picture as a piece of land
 if (ndvi) {
   const url = ndvi.from === 'GitHub' && ndvi.data.jpeg_url ? ndvi.data.jpeg_url + '?v=' + encodeURIComponent(ndvi.data.jpeg_id || '') : 'ndvi_latest.jpeg';
-  new THREE.TextureLoader().load(url, tex => {
-    tex.colorSpace = THREE.SRGBColorSpace;
-    const w = 3.2, h = w * tex.image.height / tex.image.width, k = Math.min(1, 2.6 / h);
-    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(w * k, h * k), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
-    const frame = new THREE.LineSegments(new THREE.EdgesGeometry(sheet.geometry), new THREE.LineBasicMaterial({ color: GREEN }));
-    views[1].group.add(sheet, frame);
-  });
+  new THREE.TextureLoader().load(url, tex => views[1].group.add(fields.terrain(tex.image)));
 }
 
-// views 3 and 4: one pillar per zone
-function pillar(group, i, n, frac, color, top, bottom, mark) {
-  const x = (i - (n - 1) / 2) * 1.25, H = 2, h = Math.max(0.02, Math.min(1, frac) * H);
-  const shell = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.CylinderGeometry(0.35, 0.35, H, 16)), new THREE.LineBasicMaterial({ color: GREEN, transparent: true, opacity: 0.35 }));
-  shell.position.set(x, 0, 0);
-  const fill = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.33, h, 32), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.7 }));
-  fill.position.set(x, -H / 2 + h / 2, 0);
-  const a = label(top), b = label(bottom, '#7fa89a', 0.17);
-  a.position.set(x, H / 2 + 0.25, 0); b.position.set(x, -H / 2 - 0.25, 0);
-  group.add(shell, fill, a, b);
-  if (mark != null) { const ring = circle(0.4, AMBER, 1); ring.position.set(x, -H / 2 + mark * H, 0); group.add(ring); }
-}
-zones.forEach((z, i) => { if (typeof z.ndvi === 'number') pillar(views[2].group, i, zones.length, z.ndvi, STATUS[z.status] || GREEN, num(z.ndvi), short(z)); });
+// view 3: a planted plot per zone · view 4: each zone's root zone cut open
+const hex = c => '#' + c.toString(16).padStart(6, '0');
+views[2].group.add(fields.cropPlots(zones.filter(z => typeof z.ndvi === 'number').map(z => ({ name: short(z), ndvi: z.ndvi, ndmi: z.ndmi, status: z.status || '—', color: hex(STATUS[z.status] || GREEN) }))));
 const wz = dec?.data.zones || [];
-wz.forEach((z, i) => { if (z.taw_mm > 0) pillar(views[3].group, i, wz.length, z.dr_mm / z.taw_mm, z.decision === 'IRRIGATE' ? AMBER : CYAN, Math.round(z.dr_mm / z.taw_mm * 100) + '% used', short(z), z.raw_mm / z.taw_mm); });
+const expired = dec && new Date(dec.data.valid_until) < new Date();
+views[3].group.add(fields.soilTanks(wz.filter(z => z.taw_mm > 0).map(z => {
+  const seen = zones.find(s => short(s) === short(z));
+  return { name: short(z), left: 1 - z.dr_mm / z.taw_mm, line: 1 - z.raw_mm / z.taw_mm, ndvi: seen?.ndvi, ndmi: seen?.ndmi,
+    irrigate: z.decision === 'IRRIGATE', verdict: expired ? 'OLD DECISION' : z.decision === 'IRRIGATE' ? `WATER ${z.run_minutes ?? '—'} min` : z.decision };
+})));
 
 // ── text panel ──
 const rows = a => a.map(r => `<div class="row">${r}</div>`).join('');
@@ -193,15 +184,16 @@ const sceneLine = () => {
 };
 const panels = [
   () => `<h2>GLOBE</h2><p>Farm at ${FARM.lat}°N ${FARM.lng}°E.</p>${sceneLine()}<div id="live"></div><p class="dim">Earth: NASA pictures; the clouds are a stock picture, not today's weather. Satellite size is enlarged.</p>`,
-  () => `<h2>NDVI MAP</h2>${sceneLine()}<p class="dim">Latest cloud-masked composite (${esc(ndvi?.data.scenes_in_composite ?? '—')} scenes).</p>`,
-  () => `<h2>CROP HEALTH</h2>${sceneLine()}` + rows(zones.map(z => `<b>${esc(short(z))}</b> · ${esc(z.status || '—')}<br>NDVI ${num(z.ndvi)} · NDMI ${num(z.ndmi)} · NDRE ${num(z.ndre)}`)),
+  () => `<h2>NDVI MAP</h2>${sceneLine()}<p class="dim">Latest cloud-masked composite (${esc(ndvi?.data.scenes_in_composite ?? '—')} scenes), shown as land.</p><p>Brown = bare ground or buildings. Green = plants. Taller = more growth (NDVI), not higher land.</p><p class="dim">The tufts are drawings, not real trees.</p>`,
+  () => `<h2>CROP HEALTH</h2>${sceneLine()}` + rows(zones.map(z => `<b>${esc(short(z))}</b> · ${esc(z.status || '—')}<br>NDVI ${num(z.ndvi)} · NDMI ${num(z.ndmi)} · NDRE ${num(z.ndre)}`)) +
+    '<p class="dim">The plants are a drawing made from these numbers, not a photo: the satellite sees 10 m squares, not single plants. Fuller and greener = higher NDVI. Drooping leaves = lower NDMI (less water in leaves).</p>',
   () => {
     if (!dec) return '<h2>WATER</h2><p class="warn">Irrigation decision could not be loaded.</p>';
     const d = dec.data, old = new Date(d.valid_until) < new Date();
     return `<h2>WATER</h2><p class="${old ? 'warn' : 'dim'}">Decision of ${esc(d.date)}${old ? ' · EXPIRED, do not irrigate from it' : ''}</p>` +
       (d.calibrated ? '' : '<p class="warn">Estimate: soil and crop values are not calibrated.</p>') +
       rows(wz.map(z => `<b>${esc(short(z))}</b> · ${esc(z.decision)}<br>${esc(z.reason || '')}<br><span class="dim">confidence ${esc(z.uncertainty?.confidence || '—')}</span>`)) +
-      '<p class="dim">Fill = root-zone water used up. Amber ring = irrigate line.</p>';
+      '<p class="dim">Soil cut open at the roots. Blue and dark = water still there; pale = used up. Watering starts when it falls below the amber dashes. These are model estimates, not a soil sensor.</p>';
   },
 ];
 
@@ -268,7 +260,7 @@ function paint(dg) {
     const built = !dg.step || i < dg.step;
     const lit = !c ? (!dg.step || i === dg.step - 1) : c.kind === 'wire' ? c.index === i
       : [dg.spec.wires[i].from, dg.spec.wires[i].to].some(e => e.startsWith(c.part.id + '.'));
-    w.tube.visible = w.fat.visible = built && dg.inner.userData.wired !== false; w.tube.material.opacity = lit ? 1 : 0.18; w.ends.forEach(e => e.visible = built);
+    w.tube.visible = w.fat.visible = built && dg.inner.userData.wired !== false; w.tube.material.opacity = lit ? (!c && !dg.step && dg.faint) || 1 : 0.18; w.tube.material.depthTest = !(dg.faint && (c || dg.step) && lit); w.ends.forEach(e => e.visible = built);
   });
   tagEnds(dg, c ? (c.kind === 'wire' ? c.index : -1) : dg.step - 1);
   dg.items.parts.forEach(({ outline }, i) => outline.visible = c?.kind === 'part' && c.part === dg.spec.parts[i]);
@@ -313,46 +305,87 @@ function fingerAt(x, y) {                               // the middle of the cam
 
 // last view: the satellite, which comes apart as you zoom in
 const APART = { closed: 7, open: 4 };                     // zoom distances: whole satellite ... fully apart
+const SYSTEM_COLOR = { camera: '#8fd0ff', data: '#c9bcff', body: '#ffe08a', control: '#8ff0b0', power: '#ffbd70' };
 const sat2 = (() => {
   const spec = AgriWiring.satellite, group = new THREE.Group(), inner = new THREE.Group(), picks = [], items = { parts: [], wires: [] }, units = [];
   group.add(inner);
-  spec.parts.forEach(p => {
-    const node = parts.unit(p.id), hit = new THREE.Mesh(new THREE.BoxGeometry(p.w, p.h, 0.7), new THREE.MeshBasicMaterial({ visible: false }));
-    hit.userData = { kind: 'part', part: p };
-    const outline = new THREE.LineSegments(new THREE.EdgesGeometry(hit.geometry), new THREE.LineBasicMaterial({ color: AMBER })); outline.visible = false;
-    const name = label(p.name, '#dfffee', 0.15); name.position.set(0, -p.h / 2 - 0.13, 0.4);
-    node.add(hit, outline, name); inner.add(node); picks.push(hit); items.parts.push({ outline });
-    units.push({ p, node, hit, name, pose: spec.poses[p.id] });
-  });
   const invisible = new THREE.MeshBasicMaterial({ visible: false });
+  spec.parts.forEach(p => {
+    const node = parts.unit(p.id), pose = spec.poses[p.id];
+    const box = new THREE.Box3().setFromObject(node), size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(size.x, size.y, Math.max(size.z, 0.3)), invisible.clone());
+    hit.position.copy(mid); hit.userData = { kind: 'part', part: p };
+    const outline = new THREE.LineSegments(new THREE.EdgesGeometry(hit.geometry), new THREE.LineBasicMaterial({ color: AMBER })); outline.position.copy(mid); outline.visible = false;
+    node.add(hit, outline);
+    const name = label(p.name, SYSTEM_COLOR[pose.system], 1);
+    inner.add(node, name); picks.push(hit); items.parts.push({ outline });
+    units.push({ p, node, hit, name, pose, size, mid, aspect: name.scale.x, centre: new THREE.Vector3() });
+  });
   spec.wires.forEach((w, i) => {
     const tube = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: w.color, transparent: true }));
     const fat = new THREE.Mesh(new THREE.BufferGeometry(), invisible); fat.userData = { kind: 'wire', index: i };
     inner.add(tube, fat); picks.push(fat); items.wires.push({ tube, fat, curve: null, ends: [] });
   });
-  const bead = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff })); inner.add(bead);
-  const dg = { spec, group, inner, picks, items, bead, tags: [0, 1].map(() => ({ sprite: null })), step: 0, chosen: null, space: true };
-  let shown = -1, last = 0;
+  const bead = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false })); inner.add(bead);
+  const dg = { spec, group, inner, picks, items, bead, tags: [0, 1].map(() => ({ sprite: null })), step: 0, chosen: null, space: true, faint: 0.5 };
+
+  // Where each part goes when apart: a grid in the free part of the window, so nothing hides behind a box or another part.
+  function layout() {
+    const panel = $('panel').getBoundingClientRect(), cam = $('cam').getBoundingClientRect();
+    const narrow = panel.width > innerWidth * 0.7;                                  // phones: the panel is a strip, not a side column
+    let left = narrow ? 6 : panel.right + 6, right = innerWidth - 6, bottom = narrow && panel.top > innerHeight / 3 ? panel.top - 6 : innerHeight - 6;
+    const top = document.querySelector('header').offsetHeight + 2;
+    const small = cam.height <= 140;
+    if (!small) right = cam.left - 6;                                               // camera picture open: keep clear of it
+    const W = right - left, H = bottom - top, n = units.length + 2;          // the solar wing takes two spaces
+    let best = { score: 0 };
+    for (let cols = 3; cols <= 12; cols++) {
+      const spare = small && !narrow ? Math.ceil((innerWidth - cam.left - 6) / (W / cols)) : 0;   // the last row stays clear of the camera button
+      const rows = Math.ceil((n + Math.max(0, spare)) / cols), score = Math.min(W / cols, H / rows * 1.15);
+      if (score > best.score) best = { score, cols, rows };
+    }
+    const cw = W / best.cols, ch = H / best.rows;
+    const camZ = (APART.closed + 2) * Math.max(1, 1.2 / camera.aspect);
+    const wpp = 2 * camZ * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / innerHeight;      // world units per screen pixel
+    const shift = innerWidth > 760 ? 150 : 110, labelPx = clamp(ch * 0.13, 9, 15);
+    let slot = 0;
+    units.forEach(u => {
+      const span = u.p.id === 'swing' ? 2 : 1;
+      if (slot % best.cols + span > best.cols) slot += best.cols - slot % best.cols;
+      const x = (left + (slot % best.cols + span / 2) * cw - (innerWidth / 2 + shift)) * wpp, y = (innerHeight / 2 - (top + (Math.floor(slot / best.cols) + 0.5) * ch)) * wpp;
+      slot += span;
+      u.fit = Math.min(cw * span * 0.82 * wpp / u.size.x, (ch - labelPx * 1.7) * 0.9 * wpp / u.size.y, 1.5);
+      u.to = new THREE.Vector3(x, y + labelPx * 0.6 * wpp, 0);
+      const h = Math.min(labelPx * 1.25 * wpp, cw * 0.97 * wpp / u.aspect);
+      u.name.scale.set(h * u.aspect, h, 1); u.name.position.set(x, y - (ch / 2 - labelPx * 0.75) * wpp, 0.3);
+    });
+  }
+
+  let shown = -1, last = 0, key = '';
   dg.explode = target => {                                 // glide towards how far apart it should be
     const now = performance.now(), step = Math.min(1, (now - last) / 140); last = now;
     const e = shown < 0 || Math.abs(target - shown) < 0.004 ? target : shown + (target - shown) * step;
-    if (e === shown) return;
-    shown = e;
-    const at = {};
+    const size = `${innerWidth}x${innerHeight}x${$('cam').offsetHeight}`;
+    if (e === shown && size === key) return;
+    if (size !== key) layout();
+    shown = e; key = size;
+    const open = e * e * (3 - 2 * e);
+    inner.rotation.set(0.08 * open, -0.12 * open, 0);      // face the viewer squarely once apart
     for (const u of units) {
-      const open = e * e * (3 - 2 * e), shell = u.p.id === 'shell';
-      u.node.position.set(...u.pose.from).lerp(new THREE.Vector3(...u.pose.to), open);
-      // inside units are tucked small inside the gold body while it is closed
-      const inside = !shell && !['swing', 'strack', 'gps', 'msi', 'xband', 'thr'].includes(u.p.id);
-      u.node.scale.setScalar(shell ? 1 - 0.65 * open : inside ? 0.45 + 0.55 * open : 1);
-      u.name.visible = e > 0.35; u.hit.visible = e > 0.35 ? true : shell;
-      at[u.p.id] = u.node.position;
+      const inside = !u.pose.at, from = new THREE.Vector3(...(u.pose.at || [0, 0, 0]));
+      const scale = (inside ? 0.3 : 1) * (1 - open) + u.fit * open;
+      const to = u.to.clone().addScaledVector(u.mid, -u.fit);        // centre the shape in its space
+      u.node.position.copy(from).lerp(to, open); u.node.scale.setScalar(scale);
+      u.node.visible = !inside || e > 0.03;
+      u.name.visible = e > 0.6; u.hit.visible = e > 0.35 || u.p.id === 'shell';
+      u.centre.copy(u.node.position).addScaledVector(u.mid, scale);
     }
-    items.wires.forEach((w, i) => {
-      const a = at[spec.wires[i].from.split('.')[0]].clone(), b = at[spec.wires[i].to.split('.')[0]].clone(), lift = new THREE.Vector3(0, 0, 0.5 + (i % 4) * 0.14);
-      w.curve = new THREE.CubicBezierCurve3(a, a.clone().add(lift), b.clone().add(lift), b);
-      w.tube.geometry.dispose(); w.tube.geometry = new THREE.TubeGeometry(w.curve, 32, 0.018, 6);
-      w.fat.geometry.dispose(); w.fat.geometry = new THREE.TubeGeometry(w.curve, 16, 0.07, 4);
+    const at = Object.fromEntries(units.map(u => [u.p.id, u.centre]));
+    items.wires.forEach((w, i) => {                        // wires run behind the parts, so they never cover one
+      const a = at[spec.wires[i].from.split('.')[0]].clone(), b = at[spec.wires[i].to.split('.')[0]].clone(), back = new THREE.Vector3(0, 0, -0.5 - (i % 4) * 0.16);
+      w.curve = new THREE.CubicBezierCurve3(a, a.clone().add(back), b.clone().add(back), b);
+      w.tube.geometry.dispose(); w.tube.geometry = new THREE.TubeGeometry(w.curve, 32, 0.012, 6);
+      w.fat.geometry.dispose(); w.fat.geometry = new THREE.TubeGeometry(w.curve, 16, 0.06, 4);
     });
     inner.userData.wired = e > 0.35;
     paint(dg);
@@ -372,7 +405,7 @@ panels.push(() => `<h2>SENTINEL-2</h2><p class="dim">${esc(sat2.spec.note)}</p><
   '<h2>HOW IT HELPS YOUR FARM</h2>' + rows(FARM_STEPS.map(([a, b], i) => `<b>${i + 1}. ${esc(a)}</b><br>${esc(b)}`)) +
   '<p class="dim">It cannot see through cloud, and it measures the crop, not the soil moisture directly.</p><h2>INSIDE WIRING</h2>' +
   sat2.spec.wires.map((w, i) => `<button class="wire" data-i="${i}"><span class="dot" style="background:#${w.color.toString(16).padStart(6, '0')}"></span>${i + 1}. ${esc(w.name)}</button>`).join('') +
-  '<p class="dim">Orange = power, green = control, blue = picture data.</p>');
+  '<p class="dim">Orange = power, green = control, blue = picture data, yellow = light, red = heat. Name colours: blue camera, purple data, green control, orange power.</p>');
 $('panel').addEventListener('click', e => { if (e.target.id === 'apart') dist = dist < 5.5 ? APART.closed : APART.open; });
 
 function liveRows() {
@@ -485,6 +518,7 @@ renderer.setAnimationLoop(t => {
   const v = views[current];
   v.group.rotation.set(rx, ry, 0);
   // on the satellite view, zooming opens it up instead of flying into it
+  $('help').style.visibility = v.diagram === sat2 && dist < 5.5 ? 'hidden' : '';    // room for every part
   if (v.diagram === sat2) sat2.explode(clamp((APART.closed - dist) / (APART.closed - APART.open), 0, 1));
   camera.position.set(0, 0, (v.diagram === sat2 ? Math.max(dist, APART.closed) + 2 : dist) * Math.max(1, 1.2 / camera.aspect));
   moveFleet(t);
