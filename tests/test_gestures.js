@@ -39,4 +39,13 @@ c = G.createController();
 const held = [];
 for (let t = 0; t <= 2000; t += 100) held.push(...c([at('fist', 0.5)], t));
 assert.deepStrictEqual(held.map(s => s.type), ['reset']);
+const pointing = hand({ curl: true });
+[[6, 0.54], [7, 0.48], [8, 0.42]].forEach(([i, y]) => pointing[i] = { x: 0.45, y });
+assert.strictEqual(G.readHand(pointing, 16 / 9, false).pose, 'point');
+assert.strictEqual(G.createController()([at('point', 0.3, 0.4)], 0)[0].type, 'point');
+
+c = G.createController();
+const up = [];
+for (let i = 0; i <= 8; i++) up.push(...c([at('open', 0.5, 0.8 - i * 0.05)], i * 30));
+assert.deepStrictEqual(up, [{ type: 'step', by: 1 }], 'swipe up is one step');
 console.log('gesture tests OK');

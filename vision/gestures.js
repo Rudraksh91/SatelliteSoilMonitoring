@@ -17,11 +17,12 @@
     if (indexOut && gap < (wasPinch ? 0.5 : 0.32)) { pose = 'pinch'; at = { x: (p[4].x + p[8].x) / 2, y: (p[4].y + p[8].y) / 2 }; }
     else if (extended === 0 && !indexOut) pose = 'fist';
     else if (extended === 4) pose = 'open';
+    else if (extended === 1 && indexOut && d(p[0], p[8]) > d(p[0], p[6]) * 1.1) { pose = 'point'; at = p[8]; }
     return { pose, x: at.x / aspect, y: at.y };
   }
 
   /** Stateful: feed every frame's hands and a time in ms, get back actions:
-   *  {type:'rotate',dx,dy} {type:'zoom',factor} {type:'next'} {type:'prev'} {type:'reset'} */
+   *  {type:'rotate',dx,dy} {type:'zoom',factor} {type:'next'} {type:'prev'} {type:'reset'} {type:'point',x,y} {type:'step',by} */
   function createController() {
     let drag = null, span = null, trail = [], fistAt = null, fistDone = false, quietUntil = 0;
     return function update(hands, t) {
@@ -39,11 +40,15 @@
         } else drag = null;
       }
       const one = hands.length === 1 ? hands[0] : null;
+      if (one && one.pose === 'point') out.push({ type: 'point', x: one.x, y: one.y });
       if (one && one.pose === 'open' && t >= quietUntil) {
         trail.push({ x: one.x, y: one.y, t });
         while (t - trail[0].t > 350) trail.shift();
         const dx = one.x - trail[0].x, dy = one.y - trail[0].y;
-        if (Math.abs(dx) > 0.22 && Math.abs(dx) > 2 * Math.abs(dy)) { out.push({ type: dx < 0 ? 'next' : 'prev' }); trail = []; quietUntil = t + 900; }
+        let action = null;
+        if (Math.abs(dx) > 0.22 && Math.abs(dx) > 2 * Math.abs(dy)) action = { type: dx < 0 ? 'next' : 'prev' };
+        else if (Math.abs(dy) > 0.22 && Math.abs(dy) > 2 * Math.abs(dx)) action = { type: 'step', by: dy < 0 ? 1 : -1 };
+        if (action) { out.push(action); trail = []; quietUntil = t + 900; }
       } else trail = [];
       if (one && one.pose === 'fist') {
         if (fistAt === null) fistAt = t;
