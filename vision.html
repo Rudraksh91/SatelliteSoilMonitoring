@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AgriSat Hand Vision</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#030b0a;color:#d8f5e8;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;overflow:hidden;height:100vh}
+  #stage{position:fixed;inset:0;touch-action:none;cursor:grab}
+  header{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 18px;pointer-events:none}
+  h1{font-size:15px;letter-spacing:.3em;color:#4cc38a}
+  #back{color:#7fa89a;pointer-events:auto;text-decoration:none;font-size:12px}
+  nav{display:flex;gap:6px;pointer-events:auto;flex-wrap:wrap;justify-content:flex-end}
+  button{font:inherit;color:#d8f5e8;background:rgba(76,195,138,.08);border:1px solid rgba(76,195,138,.35);border-radius:4px;padding:6px 12px;cursor:pointer}
+  button.on{background:#4cc38a;color:#03150f}
+  .box{position:fixed;background:rgba(4,20,17,.82);border:1px solid rgba(76,195,138,.25);border-radius:8px;padding:12px 14px}
+  #panel{left:18px;top:78px;width:300px;max-height:calc(100vh - 190px);overflow:auto}
+  #panel h2{font-size:12px;letter-spacing:.2em;color:#52c2d8;margin-bottom:8px}
+  #panel .row{border-top:1px solid rgba(76,195,138,.18);padding:7px 0}
+  .warn{color:#ffb432}.dim{color:#7fa89a}
+  #help{left:18px;bottom:16px}
+  #cam{right:18px;bottom:16px;width:260px;padding:8px;text-align:center}
+  #view{position:relative;transform:scaleX(-1);display:none;margin-bottom:8px}
+  video,#skel{width:100%;display:block;border-radius:4px}
+  #skel{position:absolute;inset:0;height:100%}
+  #state{margin-top:6px}
+  @media (max-width:760px){#panel{width:220px}#help{display:none}#cam{width:180px}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+</head>
+<body>
+<div id="stage"></div>
+<header><div><h1>AGRISAT · HAND VISION</h1><a id="back" href="index.html">← Dashboard</a></div><nav id="tabs"></nav></header>
+<section id="panel" class="box" aria-live="polite">Loading satellite data…</section>
+<section id="help" class="box">
+  <div><b>Pinch + move</b> turn</div>
+  <div><b>Two pinches, apart / together</b> zoom</div>
+  <div><b>Swipe open hand</b> next view</div>
+  <div><b>Hold a fist</b> reset</div>
+  <div class="dim">Without camera: drag, scroll, ← →, R</div>
+</section>
+<section id="cam" class="box">
+  <div id="view"><video id="video" playsinline muted></video><canvas id="skel"></canvas></div>
+  <button id="start">Start camera</button>
+  <div id="state" class="dim">Video stays on this laptop.</div>
+</section>
+
+<script src="vision/gestures.js"></script>
+<script type="module">
+import * as THREE from 'three';
+const $ = id => document.getElementById(id);
+const GREEN = 0x4cc38a, CYAN = 0x52c2d8, AMBER = 0xffb432;
+const STATUS = { STRESSED: AMBER, MODERATE: CYAN, HEALTHY: GREEN, THRIVING: 0x7fff7f, HOLD: 0x8888ff };
+const FARM = { lat: 21.6277, lng: 73.5903 };
+const REPO = 'https://raw.githubusercontent.com/Rudraksh91/SatelliteSoilMonitoring/main/';
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const num = (v, n = 2) => typeof v === 'number' ? v.toFixed(n) : '—';
+
+// ── scene ──
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+$('stage').appendChild(renderer.domElement);
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(40, 1, 0.1, 200);
+const resize = () => {
+  renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight;
+  camera.setViewOffset(innerWidth, innerHeight, innerWidth > 760 ? -150 : -110, 0, innerWidth, innerHeight);   // keep the model clear of the text panel
+};
+addEventListener('resize', resize); resize();
+
+const line = (pts, color, opacity = 1) => new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color, transparent: true, opacity }));
+const circle = (r, color, opacity) => line(Array.from({ length: 129 }, (_, i) => { const a = i / 128 * Math.PI * 2; return new THREE.Vector3(r * Math.cos(a), 0, r * Math.sin(a)); }), color, opacity);
+function label(text, color = '#d8f5e8', h = 0.22) {
+  const c = document.createElement('canvas'), x = c.getContext('2d'), font = '600 44px ui-monospace,Menlo,monospace';
+  x.font = font; c.width = Math.ceil(x.measureText(text).width) + 16; c.height = 60;
+  x.font = font; x.fillStyle = color; x.textBaseline = 'middle'; x.fillText(text, 8, 30);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthTest: false }));
+  s.scale.set(h * c.width / c.height, h, 1);
+  return s;
+}
+const llv = (lat, lng, r) => { const a = lat * Math.PI / 180, o = lng * Math.PI / 180; return new THREE.Vector3(r * Math.cos(a) * Math.sin(o), r * Math.sin(a), r * Math.cos(a) * Math.cos(o)); };
+
+// ── view 1: globe ──
+const globe = new THREE.Group();
+globe.add(new THREE.Mesh(new THREE.SphereGeometry(1.49, 48, 32), new THREE.MeshBasicMaterial({ color: 0x041512 })));
+for (let lat = -60; lat <= 60; lat += 30) globe.add(line(Array.from({ length: 121 }, (_, i) => llv(lat, i * 3, 1.5)), GREEN, 0.18));
+for (let lng = 0; lng < 360; lng += 30) globe.add(line(Array.from({ length: 61 }, (_, i) => llv(-90 + i * 3, lng, 1.5)), GREEN, 0.18));
+const pin = new THREE.Mesh(new THREE.SphereGeometry(0.025, 16, 12), new THREE.MeshBasicMaterial({ color: AMBER }));
+pin.position.copy(llv(FARM.lat, FARM.lng, 1.51)); globe.add(pin);
+const pinName = label('DEDIAPADA FARM', '#ffb432', 0.14); pinName.position.copy(llv(FARM.lat + 8, FARM.lng, 1.62)); globe.add(pinName);
+const orbit = new THREE.Group(); orbit.rotation.set(1.42, 0, 0.35);
+orbit.add(circle(2.05, CYAN, 0.55));
+const sat = new THREE.Group();
+sat.add(new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.09), new THREE.MeshBasicMaterial({ color: 0xffffff })));
+const wing = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.01, 0.1), new THREE.MeshBasicMaterial({ color: CYAN })); wing.position.x = 0.21; sat.add(wing);
+orbit.add(sat); globe.add(orbit);
+// coastlines: Natural Earth land (public domain), no country borders
+(async () => {
+  const topo = await import('https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/+esm');
+  const w = await (await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/land-50m.json')).json();
+  const land = topo.feature(w, w.objects.land);
+  for (const f of land.features || [land]) {
+    const g = f.geometry, polys = g.type === 'Polygon' ? [g.coordinates] : g.coordinates;
+    for (const poly of polys) for (const ring of poly) globe.add(line(ring.map(([lng, lat]) => llv(lat, lng, 1.503)), GREEN, 0.85));
+  }
+})().catch(e => console.warn('Coastlines not loaded', e));
+
+const views = [
+  { name: 'Globe', group: globe, home: [FARM.lat * Math.PI / 180, -FARM.lng * Math.PI / 180], dist: 6.2 },
+  { name: 'NDVI map', group: new THREE.Group(), home: [-0.45, 0], dist: 5.6 },
+  { name: 'Crop health', group: new THREE.Group(), home: [0.3, -0.35], dist: 6.4 },
+  { name: 'Water', group: new THREE.Group(), home: [0.3, -0.35], dist: 6.4 },
+];
+views.forEach(v => { v.group.visible = false; scene.add(v.group); });
+
+// ── data ──
+async function load(path) {
+  for (const [url, from] of [[REPO + path + '?_=' + Date.now(), 'GitHub'], [path, 'this laptop']]) {
+    try { const r = await fetch(url); if (r.ok) return { data: await r.json(), from }; } catch (e) { /* try the next source */ }
+  }
+  return null;
+}
+const [ndvi, dec] = await Promise.all([load('ndvi_status.json'), load('data/decision.json')]);
+const zones = ndvi?.data.zones || [];
+const daysSince = iso => Math.floor((Date.now() - new Date(iso)) / 864e5);
+const short = z => (z.zone || z.name || '').replace(/^Zone\s*\d+\s*[–-]\s*/i, '');
+
+// view 2: the latest NDVI picture as a floating sheet
+if (ndvi) {
+  const url = ndvi.from === 'GitHub' && ndvi.data.jpeg_url ? ndvi.data.jpeg_url + '?v=' + encodeURIComponent(ndvi.data.jpeg_id || '') : 'ndvi_latest.jpeg';
+  new THREE.TextureLoader().load(url, tex => {
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const w = 3.2, h = w * tex.image.height / tex.image.width, k = Math.min(1, 2.6 / h);
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(w * k, h * k), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
+    const frame = new THREE.LineSegments(new THREE.EdgesGeometry(sheet.geometry), new THREE.LineBasicMaterial({ color: GREEN }));
+    views[1].group.add(sheet, frame);
+  });
+}
+
+// views 3 and 4: one pillar per zone
+function pillar(group, i, n, frac, color, top, bottom, mark) {
+  const x = (i - (n - 1) / 2) * 1.25, H = 2, h = Math.max(0.02, Math.min(1, frac) * H);
+  const shell = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.CylinderGeometry(0.35, 0.35, H, 16)), new THREE.LineBasicMaterial({ color: GREEN, transparent: true, opacity: 0.35 }));
+  shell.position.set(x, 0, 0);
+  const fill = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.33, h, 32), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.7 }));
+  fill.position.set(x, -H / 2 + h / 2, 0);
+  const a = label(top), b = label(bottom, '#7fa89a', 0.17);
+  a.position.set(x, H / 2 + 0.25, 0); b.position.set(x, -H / 2 - 0.25, 0);
+  group.add(shell, fill, a, b);
+  if (mark != null) { const ring = circle(0.4, AMBER, 1); ring.position.set(x, -H / 2 + mark * H, 0); group.add(ring); }
+}
+zones.forEach((z, i) => { if (typeof z.ndvi === 'number') pillar(views[2].group, i, zones.length, z.ndvi, STATUS[z.status] || GREEN, num(z.ndvi), short(z)); });
+const wz = dec?.data.zones || [];
+wz.forEach((z, i) => { if (z.taw_mm > 0) pillar(views[3].group, i, wz.length, z.dr_mm / z.taw_mm, z.decision === 'IRRIGATE' ? AMBER : CYAN, Math.round(z.dr_mm / z.taw_mm * 100) + '% used', short(z), z.raw_mm / z.taw_mm); });
+
+// ── text panel ──
+const rows = a => a.map(r => `<div class="row">${r}</div>`).join('');
+const sceneLine = () => {
+  if (!ndvi) return '<p class="warn">NDVI data could not be loaded.</p>';
+  const age = daysSince(ndvi.data.scene_date);
+  return `<p class="${age > 7 ? 'warn' : 'dim'}">Sentinel-2 scene ${esc(ndvi.data.scene_date)} · ${age} days old · from ${ndvi.from}</p>`;
+};
+const panels = [
+  () => `<h2>GLOBE</h2><p>Farm at ${FARM.lat}°N ${FARM.lng}°E.</p>${sceneLine()}<p class="dim">The orbit ring is a drawing, not the satellite's live position.</p>`,
+  () => `<h2>NDVI MAP</h2>${sceneLine()}<p class="dim">Latest cloud-masked composite (${esc(ndvi?.data.scenes_in_composite ?? '—')} scenes).</p>`,
+  () => `<h2>CROP HEALTH</h2>${sceneLine()}` + rows(zones.map(z => `<b>${esc(short(z))}</b> · ${esc(z.status || '—')}<br>NDVI ${num(z.ndvi)} · NDMI ${num(z.ndmi)} · NDRE ${num(z.ndre)}`)),
+  () => {
+    if (!dec) return '<h2>WATER</h2><p class="warn">Irrigation decision could not be loaded.</p>';
+    const d = dec.data, old = new Date(d.valid_until) < new Date();
+    return `<h2>WATER</h2><p class="${old ? 'warn' : 'dim'}">Decision of ${esc(d.date)}${old ? ' · EXPIRED, do not irrigate from it' : ''}</p>` +
+      (d.calibrated ? '' : '<p class="warn">Estimate: soil and crop values are not calibrated.</p>') +
+      rows(wz.map(z => `<b>${esc(short(z))}</b> · ${esc(z.decision)}<br>${esc(z.reason || '')}<br><span class="dim">confidence ${esc(z.uncertainty?.confidence || '—')}</span>`)) +
+      '<p class="dim">Fill = root-zone water used up. Amber ring = irrigate line.</p>';
+  },
+];
+
+// ── view state and actions ──
+let current = 0, rx = 0, ry = 0, dist = 6;
+function show(i) {
+  current = (i + views.length) % views.length;
+  views.forEach((v, k) => v.group.visible = k === current);
+  [...$('tabs').children].forEach((b, k) => b.classList.toggle('on', k === current));
+  $('panel').innerHTML = panels[current]();
+  reset();
+}
+function reset() { [rx, ry] = views[current].home; dist = views[current].dist; }
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+function act(a) {
+  if (a.type === 'rotate') { ry += a.dx * 5; rx = clamp(rx + a.dy * 4, -1.3, 1.3); }
+  else if (a.type === 'zoom') dist = clamp(dist / a.factor, 2.6, 11);
+  else if (a.type === 'next') show(current + 1);
+  else if (a.type === 'prev') show(current - 1);
+  else if (a.type === 'reset') reset();
+}
+views.forEach((v, i) => { const b = document.createElement('button'); b.textContent = v.name; b.onclick = () => show(i); $('tabs').appendChild(b); });
+show(0);
+
+// mouse and keyboard fallback
+let drag = null;
+$('stage').onpointerdown = e => { drag = [e.clientX, e.clientY]; $('stage').setPointerCapture(e.pointerId); };
+$('stage').onpointerup = $('stage').onpointercancel = () => drag = null;
+$('stage').onpointermove = e => { if (!drag) return; act({ type: 'rotate', dx: (e.clientX - drag[0]) / innerWidth, dy: (e.clientY - drag[1]) / innerHeight }); drag = [e.clientX, e.clientY]; };
+$('stage').addEventListener('wheel', e => { e.preventDefault(); act({ type: 'zoom', factor: Math.exp(-e.deltaY * 0.001) }); }, { passive: false });
+addEventListener('keydown', e => { if (e.key === 'ArrowRight') show(current + 1); else if (e.key === 'ArrowLeft') show(current - 1); else if (e.key.toLowerCase() === 'r') reset(); });
+
+// ── camera + hand tracking (runs entirely in the browser) ──
+const video = $('video'), skel = $('skel'), sx = skel.getContext('2d'), control = AgriGestures.createController();
+let tracker = null, stream = null, lastFrame = -1, wasPinch = [];
+const BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+function stop(message) {
+  stream?.getTracks().forEach(t => t.stop()); stream = null;
+  $('view').style.display = 'none'; $('start').textContent = 'Start camera'; $('state').textContent = message;
+}
+$('start').onclick = async () => {
+  if (stream) return stop('Camera off.');
+  $('start').disabled = true;
+  try {
+    $('state').textContent = 'Allow the camera…';
+    stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' }, audio: false });
+    video.srcObject = stream; await video.play();
+    if (!tracker) {
+      $('state').textContent = 'Loading hand model…';
+      const base = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+      const mp = await import(base + '/vision_bundle.mjs');
+      const files = await mp.FilesetResolver.forVisionTasks(base + '/wasm');
+      tracker = await mp.HandLandmarker.createFromOptions(files, {
+        baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', delegate: 'GPU' },
+        runningMode: 'VIDEO', numHands: 2,
+      });
+    }
+    $('view').style.display = 'block'; $('start').textContent = 'Stop camera'; $('state').textContent = 'Show your hands';
+  } catch (e) {
+    stop('Camera or hand model failed: ' + (e.message || e.name));
+  }
+  $('start').disabled = false;
+};
+function track(t) {
+  if (!stream || !tracker || video.readyState < 2 || video.currentTime === lastFrame) return;
+  lastFrame = video.currentTime;
+  const found = tracker.detectForVideo(video, t).landmarks;
+  const aspect = video.videoWidth / video.videoHeight;
+  const hands = found.map((lm, i) => AgriGestures.readHand(lm, aspect, wasPinch[i]));
+  wasPinch = hands.map(h => h.pose === 'pinch');
+  control(hands, t).forEach(act);
+  skel.width = video.videoWidth; skel.height = video.videoHeight;
+  sx.lineWidth = 3;
+  found.forEach((lm, i) => {
+    sx.strokeStyle = hands[i].pose === 'pinch' ? '#ffb432' : '#4cc38a'; sx.beginPath();
+    BONES.forEach(([a, b]) => { sx.moveTo(lm[a].x * skel.width, lm[a].y * skel.height); sx.lineTo(lm[b].x * skel.width, lm[b].y * skel.height); });
+    sx.stroke();
+  });
+  $('state').textContent = hands.length ? hands.map(h => h.pose).join(' + ') : 'Show your hands';
+}
+
+renderer.setAnimationLoop(t => {
+  const v = views[current];
+  v.group.rotation.set(rx, ry, 0);
+  camera.position.set(0, 0, dist * Math.max(1, 1.2 / camera.aspect));
+  const a = t * 0.0004;
+  sat.position.set(2.05 * Math.cos(a), 0, 2.05 * Math.sin(a));
+  sat.rotation.y = -a;
+  track(performance.now());
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>
