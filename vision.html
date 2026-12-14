@@ -514,6 +514,37 @@ function track(t) {
 
 try { if (sessionStorage.getItem('agrisat-hands') === '1') $('start').click(); } catch (e) { /* start by hand */ }
 
+// In a small window the text boxes would cover the farm models, so they are shrunk and centred in the free space.
+let fittedFor = '';
+function fitFarm(v) {
+  const key = `${current}|${innerWidth}x${innerHeight}|${v.group.children.length}`;
+  if (key === fittedFor) return;
+  fittedFor = key; resize();
+  if (current < 1 || current > 3) return;                                          // the NDVI, crop and water views
+  v.group.updateMatrixWorld(true); camera.updateMatrixWorld(true);
+  const panel = $('panel').getBoundingClientRect(), help = $('help').getBoundingClientRect(), top = document.querySelector('header').offsetHeight + 4;
+  const all = { x1: Infinity, y1: Infinity, x2: -Infinity, y2: -Infinity };
+  let covered = false;
+  v.group.traverse(o => {
+    if (!o.geometry) return;
+    if (o.isInstancedMesh) o.computeBoundingBox(); else if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    const b = o.isInstancedMesh ? o.boundingBox : o.geometry.boundingBox;
+    const pts = [0, 1, 2, 3, 4, 5, 6, 7].map(i => new THREE.Vector3(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).applyMatrix4(o.matrixWorld).project(camera));
+    const xs = pts.map(p => (p.x + 1) / 2 * innerWidth), ys = pts.map(p => (1 - p.y) / 2 * innerHeight);
+    const r = { x1: Math.min(...xs), y1: Math.min(...ys), x2: Math.max(...xs), y2: Math.max(...ys) };
+    all.x1 = Math.min(all.x1, r.x1); all.y1 = Math.min(all.y1, r.y1); all.x2 = Math.max(all.x2, r.x2); all.y2 = Math.max(all.y2, r.y2);
+    const under = box => box.height && r.x1 < box.right && r.x2 > box.left && r.y1 < box.bottom && r.y2 > box.top;
+    if (under(panel) || under(help) || r.x2 > innerWidth || r.y1 < top || r.y2 > innerHeight) covered = true;
+  });
+  if (!covered) return;
+  const left = panel.right + 6, right = innerWidth - 6, bottom = (help.height ? help.top : innerHeight) - 6;
+  if (right - left < 150 || bottom - top < 150) return;                            // no useful space: leave it as it is
+  const k = Math.min(1, (right - left) / (all.x2 - all.x1), (bottom - top) / (all.y2 - all.y1));
+  const x = (all.x1 + all.x2) / 2 - (left + right) / 2 / k, y = (all.y1 + all.y2) / 2 - (top + bottom) / 2 / k;
+  const shift = innerWidth > 760 ? -150 : -110;                                    // the measurements already include the usual offset
+  camera.setViewOffset(innerWidth, innerHeight, shift + x, y, innerWidth / k, innerHeight / k);
+}
+
 renderer.setAnimationLoop(t => {
   const v = views[current];
   v.group.rotation.set(rx, ry, 0);
@@ -521,6 +552,7 @@ renderer.setAnimationLoop(t => {
   $('help').style.visibility = v.diagram === sat2 && dist < 5.5 ? 'hidden' : '';    // room for every part
   if (v.diagram === sat2) sat2.explode(clamp((APART.closed - dist) / (APART.closed - APART.open), 0, 1));
   camera.position.set(0, 0, (v.diagram === sat2 ? Math.max(dist, APART.closed) + 2 : dist) * Math.max(1, 1.2 / camera.aspect));
+  fitFarm(v);
   moveFleet(t);
   pinRing.material.opacity = 0.55 + 0.45 * Math.sin(t * 0.004);
   const zoomed = clamp((dist - R) / (views[0].dist - R), 0.3, 1.2);   // names stay the same size on screen when you zoom
