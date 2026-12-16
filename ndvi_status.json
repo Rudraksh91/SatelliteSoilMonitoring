@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-16T02:17:01.059921",
+  "updated": "2026-12-16T18:17:15.342168",
   "scene_date": "2026-12-14",
   "scene_age_days": 2,
   "scenes_in_composite": 16,
@@ -42,7 +42,7 @@
     }
   ],
   "weather": {
-    "et0_mm_day": 2.33,
+    "et0_mm_day": 2.27,
     "rain_3d_mm": 0,
     "vpd_kpa": 1.19
   }

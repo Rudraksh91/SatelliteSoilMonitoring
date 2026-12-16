@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-15T20:47:38+00:00",
-  "valid_until": "2026-12-17T20:47:38+00:00",
+  "generated_at": "2026-12-16T12:47:48+00:00",
+  "valid_until": "2026-12-18T12:47:48+00:00",
   "date": "2026-12-16",
   "calibrated": false,
   "missing_inputs": [
@@ -9,8 +9,8 @@
     "zones.area_m2 + flow_lph (using the 3 mm/h rate estimate)"
   ],
   "farm": {
-    "ndvi": 0.4603,
-    "kc": 0.677,
+    "ndvi": null,
+    "kc": null,
     "ndvi_stale": false,
     "ndvi_age_days": 2,
     "stress_flag": false,
@@ -57,19 +57,19 @@
       "hits_prior": 7
     },
     "hit_rate": 1.0,
-    "ess": 71.8,
+    "ess": 72.1,
     "members": 200,
     "sigma_used": 0.6,
     "radar_trust": 1.0,
-    "correlation_prior": 0.885,
-    "correlation_posterior": 0.919,
+    "correlation_prior": 0.886,
+    "correlation_posterior": 0.92,
     "taw_mm": {
       "prior": [
         51.9,
         22.5
       ],
       "posterior": [
-        58.7,
+        58.8,
         18.4
       ]
     },
