@@ -19,9 +19,10 @@ document.documentElement.classList.toggle('farmer-mode',!window.CAMPUS_MODE);
 (function(){
   try{
     var saved=localStorage.getItem('agrisat_theme');
-    var theme=saved || (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    // Doomsday is the house theme; Dark and Light stay one tap away on the header toggle.
+    var theme=(saved==='light'||saved==='dark'||saved==='doom') ? saved : 'doom';
     document.documentElement.setAttribute('data-theme', theme);
-    document.documentElement.classList.toggle('dark', theme==='dark');
+    document.documentElement.classList.toggle('dark', theme!=='light');
   }catch(e){}
 })();
 </script>
@@ -1032,6 +1033,8 @@ button,.pc-btn,.mode-toggle,.wtab{transition:background .15s ease,border-color .
 [data-theme="light"] .text-yellow-400,[data-theme="light"] .text-amber-400,[data-theme="light"] .text-amber-300{color:#a06200!important}
 
 </style>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;800;900&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="doom.css?v=20261218a"/>
 <script>tailwind.config={darkMode:"class",theme:{extend:{colors:{"surface":"rgb(var(--tw-surface-sp) / <alpha-value>)","surface-container-lowest":"rgb(var(--tw-surface-container-lowest-sp) / <alpha-value>)","surface-container":"rgb(var(--tw-surface-container-sp) / <alpha-value>)","surface-container-low":"rgb(var(--tw-surface-container-low-sp) / <alpha-value>)","surface-container-high":"rgb(var(--tw-surface-container-high-sp) / <alpha-value>)","surface-container-highest":"rgb(var(--tw-surface-container-highest-sp) / <alpha-value>)","on-surface":"rgb(var(--body-text-sp) / <alpha-value>)","on-surface-variant":"rgb(var(--muted-sp) / <alpha-value>)","primary":"rgb(var(--tw-primary-sp) / <alpha-value>)","primary-fixed":"#8be0ae","primary-container":"#4cc38a","primary-fixed-dim":"#3fb37a","on-primary":"#003907","secondary":"rgb(var(--tw-secondary-sp) / <alpha-value>)","secondary-fixed":"#9be3f0","secondary-fixed-dim":"#52c2d8","secondary-container":"#6ad3e8","on-secondary":"#00363a","tertiary":"rgb(var(--tw-tertiary-sp) / <alpha-value>)","tertiary-fixed-dim":"#ffb4a2","tertiary-container":"#ffd3c8","on-tertiary":"#611200","error":"#ffb4ab","error-container":"#93000a","on-error":"#690005","outline":"rgb(var(--tw-outline-sp) / <alpha-value>)","outline-variant":"rgb(var(--tw-outline-variant-sp) / <alpha-value>)"},borderRadius:{DEFAULT:"12px",lg:"16px",xl:"20px","2xl":"24px",full:"9999px"},spacing:{base:"4px",xs:"8px",sm:"16px",md:"24px",lg:"40px",xl:"64px",gutter:"20px",margin:"32px"},fontFamily:{"data-lg":["JetBrains Mono"],"display-lg":["Inter"],"headline-md":["Inter"],"body-md":["Inter"],"data-sm":["JetBrains Mono"],"label-caps":["JetBrains Mono"]},fontSize:{"data-lg":["20px",{lineHeight:"1.2",letterSpacing:"0.02em",fontWeight:"500"}],"display-lg":["48px",{lineHeight:"1.1",letterSpacing:"-0.02em",fontWeight:"700"}],"headline-md":["24px",{lineHeight:"1.2",letterSpacing:"0.01em",fontWeight:"600"}],"body-md":["16px",{lineHeight:"1.5",letterSpacing:"0",fontWeight:"400"}],"data-sm":["13px",{lineHeight:"1.4",letterSpacing:"0.05em",fontWeight:"400"}],"label-caps":["11px",{lineHeight:"1",letterSpacing:"0.1em",fontWeight:"700"}]}}}}</script>
 </head>
 <body class="font-body-md text-on-surface select-none">
@@ -1107,8 +1110,10 @@ button,.pc-btn,.mode-toggle,.wtab{transition:background .15s ease,border-color .
 <!-- ══════════════════════════════════════════════════════════ -->
 <div id="welcome-screen" role="dialog" aria-label="Welcome to Terra-Core AgriSat — Future of Agriculture">
   <canvas id="wl-canvas"></canvas>
+  <div class="wl-mask" aria-hidden="true"></div>
   <div class="wl-orb" id="wl-orb"></div>
   <div class="wl-content">
+    <div class="wl-doomline">DOOMSDAY PROTOCOL · ONLINE</div>
     <div class="wl-kicker">WELCOME TO</div>
     <div class="wl-title" id="wl-title" aria-label="TERRA-CORE"></div>
     <div class="wl-sub">AGRISAT</div>
@@ -1127,7 +1132,7 @@ button,.pc-btn,.mode-toggle,.wtab{transition:background .15s ease,border-color .
   try{seen=sessionStorage.getItem('agrisat_welcomed')==='1'&&!/[?&]welcome=1/.test(location.search);}catch(e){}
   if(seen){el.parentNode.removeChild(el);return;}
 
-  var TAG='FUTURE OF AGRICULTURE';
+  var TAG=document.documentElement.getAttribute('data-theme')==='doom'?'DOOMSDAY-PROOF AGRICULTURE':'FUTURE OF AGRICULTURE';
   var reduce=window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches;
   var titleEl=document.getElementById('wl-title'),tagEl=document.getElementById('wl-tag-text');
   'TERRA-CORE'.split('').forEach(function(ch,i){
@@ -1386,6 +1391,10 @@ button,.pc-btn,.mode-toggle,.wtab{transition:background .15s ease,border-color .
   <div class="flex items-center gap-md">
     <span id="page-title" class="font-headline-md text-headline-md font-bold text-primary kpi-glow-green">COMMAND CENTER</span>
     <div class="h-4 w-px bg-white/10"></div>
+    <span class="doom-only doom-badge" title="Doomsday theme">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="10.2"/><path d="M12 5.2 6.6 18.8M12 5.2l5.4 13.6M8.6 14.2h6.8" stroke-linecap="square"/></svg>
+      <b>DOOMSDAY</b><i aria-hidden="true"></i>
+    </span>
     <div class="flex items-center gap-xs px-xs py-[3px] rounded-full" style="background:rgba(76,195,138,.07);border:1px solid rgba(76,195,138,.18)">
       <span class="flex h-[7px] w-[7px] rounded-full bg-primary-container animate-pulse" style="box-shadow:0 0 6px rgba(76,195,138,.8)"></span>
       <span id="live-loc" class="font-label-caps text-label-caps text-primary tracking-widest" style="font-size:9px">LIVE · 21.628°N 73.592°E</span>
@@ -5999,17 +6008,22 @@ function toggleAlarmsUI(){
   renderAlarmToggle();
 }
 // ── LIGHT / DARK THEME ────────────────────────────────────────
+const THEME_ORDER=['doom','dark','light'];
 function currentTheme(){
-  return document.documentElement.getAttribute('data-theme')==='light' ? 'light' : 'dark';
+  const t=document.documentElement.getAttribute('data-theme');
+  return t==='light'||t==='doom' ? t : 'dark';
 }
 function renderThemeIcon(){
   const icon=document.getElementById('theme-toggle-icon');
-  if(icon) icon.textContent = currentTheme()==='dark' ? 'dark_mode' : 'light_mode';
+  if(!icon)return;
+  const t=currentTheme();
+  icon.textContent = t==='doom' ? 'local_fire_department' : t==='dark' ? 'dark_mode' : 'light_mode';
+  icon.title = 'Theme: '+(t==='doom'?'Doomsday':t==='dark'?'Dark':'Light')+' — tap to switch';
 }
 function toggleTheme(){
-  const next = currentTheme()==='dark' ? 'light' : 'dark';
+  const next = THEME_ORDER[(THEME_ORDER.indexOf(currentTheme())+1)%THEME_ORDER.length];
   document.documentElement.setAttribute('data-theme', next);
-  document.documentElement.classList.toggle('dark', next==='dark');
+  document.documentElement.classList.toggle('dark', next!=='light');
   try{ localStorage.setItem('agrisat_theme', next); }catch(e){}
   renderThemeIcon();
   logValve('THEME → '+next.toUpperCase());
@@ -6377,5 +6391,6 @@ _loadRules();renderRules();
 </script>
 <script src="vision/gestures.js"></script>
 <script src="vision/appcontrol.js"></script>
+<script src="doom.js?v=20261218a"></script>
 </body>
 </html>

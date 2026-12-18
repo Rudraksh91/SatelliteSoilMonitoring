@@ -1,0 +1,221 @@
+/* ═══════════════════════════════════════════════════════════════════
+   TERRA-CORE · DOOMSDAY theme  (data-theme="doom")
+   Gunmetal armour, Doom-cloak green, Avengers brass, ember-red alerts.
+   Pure overlay: nothing here applies unless <html data-theme="doom">,
+   so Dark and Light themes are untouched.
+   ═══════════════════════════════════════════════════════════════════ */
+
+/* ── 1. TOKENS — the app's neutral surfaces re-tinted to gunmetal ── */
+[data-theme="doom"]{
+  --overlay-rgb:   214,255,228;  --overlay-sp:   214 255 228;
+  --muted-rgb:     158,182,168;  --muted-sp:     158 182 168;
+  --surface-1-rgb: 7,10,9;       --surface-1-sp: 7 10 9;
+  --surface-2-rgb: 5,8,7;        --surface-2-sp: 5 8 7;
+  --body-bg:       #040706;
+  --body-text:     #dbe7df;      --body-text-sp: 219 231 223;
+
+  --tw-surface-sp:                  12 16 15;
+  --tw-surface-container-lowest-sp: 6 9 8;
+  --tw-surface-container-sp:        21 27 25;
+  --tw-surface-container-low-sp:    16 21 19;
+  --tw-surface-container-high-sp:   30 37 34;
+  --tw-surface-container-highest-sp:42 50 46;
+  --tw-outline-sp:                  118 146 130;
+  --tw-outline-variant-sp:          44 66 52;
+  --tw-primary-sp:                  206 255 222;
+  --tw-secondary-sp:                226 246 255;
+  --tw-tertiary-sp:                 255 238 214;
+
+  --doom-green:#2bd96a;  --doom-glow:#43ff8f;
+  --doom-brass:#c9a24b;  --doom-brass-hi:#f0d58a;
+  --doom-ember:#ff5a36;
+  --doom-metal-1:#1a2220; --doom-metal-2:#0c1211; --doom-metal-3:#070b0a;
+
+  --card-bg:linear-gradient(180deg,rgba(26,34,32,.94) 0%,rgba(11,16,15,.96) 100%);
+  --card-border:rgba(67,255,143,.16);
+  --card-shadow:
+    inset 0 1px 0 rgba(201,162,75,.30),
+    inset 0 0 48px rgba(43,217,106,.045),
+    0 0 0 1px rgba(0,0,0,.6),
+    0 12px 32px rgba(0,0,0,.65);
+}
+
+/* ── 2. BACKDROP — cloak glow, ash, metal hatch ── */
+[data-theme="doom"] body{
+  background:
+    radial-gradient(ellipse 80% 45% at 50% 112%,rgba(26,170,78,.30) 0%,transparent 70%),
+    radial-gradient(ellipse 45% 35% at 92% 8%,rgba(255,90,54,.07) 0%,transparent 60%),
+    radial-gradient(ellipse 55% 45% at 6% 60%,rgba(43,217,106,.06) 0%,transparent 60%),
+    repeating-linear-gradient(135deg,rgba(255,255,255,.012) 0 2px,transparent 2px 6px),
+    var(--body-bg);
+}
+/* vignette + faint scanlines over everything, never blocking clicks */
+[data-theme="doom"] body::before{
+  content:"";position:fixed;inset:0;z-index:31;pointer-events:none;
+  background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.55) 100%);
+}
+[data-theme="doom"] body::after{
+  content:"";position:fixed;inset:0;z-index:32;pointer-events:none;opacity:.5;
+  background:repeating-linear-gradient(0deg,rgba(0,0,0,.14) 0 1px,transparent 1px 3px);
+}
+#doom-embers{position:fixed;inset:0;width:100%;height:100%;z-index:30;pointer-events:none;display:none}
+[data-theme="doom"] #doom-embers{display:block}
+
+/* ── 3. PANELS — riveted armour plate with brass corner brackets ── */
+html[data-theme="doom"] .gp{
+  background:var(--card-bg);
+  backdrop-filter:blur(10px) saturate(1.2);-webkit-backdrop-filter:blur(10px) saturate(1.2);
+  border:1px solid var(--card-border)!important;
+  border-color:var(--card-border)!important;border-top-color:rgba(201,162,75,.38)!important;
+  border-radius:5px!important;
+  box-shadow:var(--card-shadow);
+}
+html[data-theme="doom"] .gp::before{
+  display:block;content:"";position:absolute;inset:3px;border-radius:3px;pointer-events:none;z-index:0;
+  background:
+    linear-gradient(var(--doom-brass),var(--doom-brass)) top left/14px 1.5px no-repeat,
+    linear-gradient(var(--doom-brass),var(--doom-brass)) top left/1.5px 14px no-repeat,
+    linear-gradient(var(--doom-brass),var(--doom-brass)) top right/14px 1.5px no-repeat,
+    linear-gradient(var(--doom-brass),var(--doom-brass)) top right/1.5px 14px no-repeat,
+    linear-gradient(var(--doom-brass),var(--doom-brass)) bottom left/14px 1.5px no-repeat,
+    linear-gradient(var(--doom-brass),var(--doom-brass)) bottom left/1.5px 14px no-repeat,
+    linear-gradient(var(--doom-brass),var(--doom-brass)) bottom right/14px 1.5px no-repeat,
+    linear-gradient(var(--doom-brass),var(--doom-brass)) bottom right/1.5px 14px no-repeat;
+  opacity:.55;transition:opacity .25s ease;
+}
+html[data-theme="doom"] .gp:hover{
+  background:var(--card-bg);transform:none;
+  border-color:rgba(67,255,143,.34)!important;border-top-color:rgba(240,213,138,.6)!important;
+  box-shadow:var(--card-shadow),0 0 22px rgba(43,217,106,.16);
+}
+html[data-theme="doom"] .gp:hover::before{opacity:1}
+
+/* ── 4. CHROME — header, rail, footer ── */
+html[data-theme="doom"] header.fixed{
+  background:linear-gradient(180deg,rgba(24,31,29,.96),rgba(9,13,12,.96))!important;
+  backdrop-filter:blur(14px)!important;-webkit-backdrop-filter:blur(14px)!important;
+  box-shadow:0 1px 0 rgba(201,162,75,.45),0 10px 34px rgba(0,0,0,.65)!important;
+}
+html[data-theme="doom"] header.fixed::after{
+  content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;pointer-events:none;
+  background:linear-gradient(90deg,transparent,var(--doom-glow) 20%,var(--doom-brass) 50%,var(--doom-glow) 80%,transparent);opacity:.55;
+}
+html[data-theme="doom"] aside.fixed{
+  background:linear-gradient(90deg,rgba(14,19,18,.98),rgba(8,12,11,.97))!important;
+  backdrop-filter:blur(14px)!important;-webkit-backdrop-filter:blur(14px)!important;
+  box-shadow:1px 0 0 rgba(201,162,75,.28),10px 0 34px rgba(0,0,0,.6)!important;
+  border-right:1px solid rgba(67,255,143,.10)!important;
+}
+html[data-theme="doom"] footer.fixed{
+  background:linear-gradient(0deg,rgba(7,10,9,.98),rgba(15,20,19,.96))!important;
+  backdrop-filter:blur(12px)!important;-webkit-backdrop-filter:blur(12px)!important;
+  border-color:rgba(201,162,75,.30)!important;
+  box-shadow:0 -1px 0 rgba(67,255,143,.10),0 -8px 28px rgba(0,0,0,.6)!important;
+}
+html[data-theme="doom"] .nav-btn.text-primary,
+html[data-theme="doom"] .nav-btn[class*="bg-primary"]{
+  background:linear-gradient(90deg,rgba(43,217,106,.20) 0%,rgba(43,217,106,.04) 100%)!important;
+  box-shadow:inset 3px 0 0 var(--doom-brass),0 0 18px rgba(43,217,106,.10)!important;
+}
+html[data-theme="doom"] .nav-btn.text-primary .dock-icon{color:var(--doom-brass-hi);text-shadow:0 0 12px rgba(240,213,138,.5)}
+
+/* ── 5. TYPE — Latverian display face on headlines only.
+   Re-pointing --font-ui on the element wins over the app's forced
+   font-family rule without fighting its specificity. ── */
+[data-theme="doom"]{--doom-display:'Cinzel','Trajan Pro','Cormorant SC',Georgia,serif}
+[data-theme="doom"] #page-title,
+[data-theme="doom"] .font-display-lg,
+[data-theme="doom"] .text-display-lg,
+[data-theme="doom"] .font-headline-md,
+[data-theme="doom"] .text-headline-md,
+[data-theme="doom"] .doom-badge b{--font-ui:var(--doom-display)}
+[data-theme="doom"] #page-title{
+  letter-spacing:.07em!important;font-weight:800!important;font-size:.9em!important;white-space:nowrap;
+  color:var(--doom-brass-hi)!important;
+  text-shadow:0 0 14px rgba(240,213,138,.35),0 0 34px rgba(43,217,106,.25)!important;
+}
+[data-theme="doom"] .kpi-glow-green{text-shadow:0 0 14px rgba(240,213,138,.35),0 0 34px rgba(43,217,106,.25)}
+
+/* ── 6. BADGE — Avengers-style ring + DOOMSDAY, injected in the header ── */
+.doom-only{display:none!important}
+html[data-theme="doom"] .doom-only{display:inline-flex!important}
+.doom-badge{align-items:center;gap:7px;padding:3px 10px 3px 5px;border-radius:3px;
+  border:1px solid rgba(201,162,75,.45);background:linear-gradient(180deg,rgba(201,162,75,.14),rgba(201,162,75,.04));
+  color:var(--doom-brass-hi);white-space:nowrap}
+.doom-badge svg{width:18px;height:18px;flex:none}
+.doom-badge b{font-size:11px;letter-spacing:.2em;font-weight:800;line-height:1}
+.doom-badge i{width:6px;height:6px;border-radius:50%;background:var(--doom-ember);box-shadow:0 0 8px var(--doom-ember);animation:doomBlink 1.6s ease-in-out infinite}
+@keyframes doomBlink{50%{opacity:.25}}
+@media(max-width:1100px){.doom-badge b{display:none}}
+
+/* ── 7. CONTROLS ── */
+html[data-theme="doom"] .mso.cursor-pointer:hover,
+html[data-theme="doom"] header button:hover{color:var(--doom-brass-hi)!important;text-shadow:0 0 12px rgba(240,213,138,.45)}
+html[data-theme="doom"] ::selection{background:rgba(43,217,106,.35);color:#fff}
+html[data-theme="doom"] ::-webkit-scrollbar-thumb{background:linear-gradient(180deg,#2bd96a,#1a6b3a);border-radius:0}
+html[data-theme="doom"] ::-webkit-scrollbar-track{background:#070b0a}
+
+/* ── 8. WELCOME — the first thing people see ── */
+.wl-mask,.wl-doomline{display:none}
+html[data-theme="doom"] #welcome-screen{
+  background:
+    radial-gradient(ellipse 70% 40% at 50% 108%,rgba(26,170,78,.38) 0%,transparent 70%),
+    radial-gradient(ellipse 90% 70% at 50% 28%,#0b1d13 0%,#050806 58%,#020403 100%);
+}
+html[data-theme="doom"] #welcome-screen::after{ /* scanlines */
+  content:"";position:absolute;inset:0;pointer-events:none;opacity:.5;
+  background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 1px,transparent 1px 3px);
+}
+html[data-theme="doom"] .wl-mask{
+  display:block;position:absolute;left:50%;top:46%;width:min(92vw,620px);height:min(92vh,740px);
+  transform:translate(-50%,-50%);pointer-events:none;opacity:0;
+  background:url(icons/doom-mask.svg) center/contain no-repeat;
+  filter:drop-shadow(0 0 40px rgba(43,217,106,.35));
+  animation:wlMask 2.6s ease .3s forwards;
+}
+@keyframes wlMask{0%{opacity:0;transform:translate(-50%,-46%) scale(.94)}100%{opacity:.28;transform:translate(-50%,-50%) scale(1)}}
+html[data-theme="doom"] .wl-doomline{
+  display:block;font-size:11px;font-weight:700;letter-spacing:.42em;padding-left:.42em;margin-bottom:10px;
+  color:var(--doom-ember);text-shadow:0 0 14px rgba(255,90,54,.6);opacity:0;animation:wlUp 1s ease .5s forwards;
+}
+html[data-theme="doom"] .wl-kicker{color:var(--doom-brass-hi);text-shadow:0 0 14px rgba(240,213,138,.35)}
+html[data-theme="doom"] .wl-title{font-family:var(--doom-display);font-weight:900;letter-spacing:.1em}
+html[data-theme="doom"] .wl-l{color:#43ff8f;text-shadow:0 0 16px rgba(67,255,143,.45)}
+html[data-theme="doom"] .wl-sub{font-family:var(--doom-display);color:var(--doom-brass);text-shadow:0 0 20px rgba(201,162,75,.5)}
+html[data-theme="doom"] .wl-line{background:linear-gradient(90deg,transparent,#43ff8f,var(--doom-brass),transparent)}
+html[data-theme="doom"] .wl-tag{font-family:var(--doom-display);color:#e8f3ec}
+html[data-theme="doom"] .wl-caret{background:var(--doom-brass)}
+html[data-theme="doom"] .wl-chips span{border-radius:2px;border-color:rgba(201,162,75,.4);background:rgba(201,162,75,.07);color:rgba(240,213,138,.9)}
+html[data-theme="doom"] .wl-btn{
+  font-family:var(--doom-display);font-size:13px;border-radius:2px;letter-spacing:.3em;
+  color:var(--doom-brass-hi);background:linear-gradient(180deg,rgba(43,217,106,.22),rgba(43,217,106,.08));
+  border:1.5px solid var(--doom-brass);
+  clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px);
+}
+html[data-theme="doom"] .wl-btn:hover{background:linear-gradient(180deg,rgba(43,217,106,.36),rgba(43,217,106,.14))}
+
+@media(prefers-reduced-motion:reduce){
+  html[data-theme="doom"] .wl-mask{animation:none;opacity:.28}
+  .doom-badge i{animation:none}
+}
+
+/* ── 9. CLIMATE / ANALYTICS INTRO — the daytime sky becomes an ash-filled dusk.
+   (Night scene is already dark; it only gets the brass/green accents.) ── */
+html[data-theme="doom"] #tab-intro.ti-day{
+  background:linear-gradient(180deg,#05100a 0%,#0e2a1b 46%,#3a3a1c 78%,#6b3418 100%);
+}
+html[data-theme="doom"] #tab-intro.ti-night{background:linear-gradient(180deg,#020605 0%,#07170f 60%,#0f3320 100%)}
+html[data-theme="doom"] .ti-day .ti-cap,
+html[data-theme="doom"] .ti-night .ti-cap{color:var(--doom-brass-hi);text-shadow:0 0 14px rgba(240,213,138,.35)}
+html[data-theme="doom"] .ti-day .ti-hint{color:rgba(240,213,138,.5)}
+html[data-theme="doom"] .ti-day .ti-cloud{background:rgba(70,92,78,.55)}
+html[data-theme="doom"] .ti-sun{background:radial-gradient(circle,#ffb48a 0%,#ff5a36 42%,rgba(255,90,54,0) 72%)}
+html[data-theme="doom"] .ti-chip,
+html[data-theme="doom"] .ti-card,
+html[data-theme="doom"] .ti-day .ti-chip,
+html[data-theme="doom"] .ti-day .ti-card{
+  background:linear-gradient(180deg,rgba(26,34,32,.82),rgba(10,15,14,.86));
+  border:1px solid rgba(201,162,75,.45);border-radius:4px;color:#dff3e6;
+  box-shadow:0 8px 26px rgba(0,0,0,.55),0 0 18px rgba(43,217,106,.12);
+}
+html[data-theme="doom"] .ti-ground{background:repeating-linear-gradient(90deg,rgba(0,0,0,.2) 0 3px,transparent 3px 36px),linear-gradient(180deg,#1f5a34 0%,#0e3320 45%,#05140b 100%)}

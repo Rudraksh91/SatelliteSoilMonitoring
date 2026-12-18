@@ -3,7 +3,7 @@
  * Enables offline use, home-screen installation, and fast loading.
  */
 
-const APP_CACHE  = 'agrisat-app-v1.40';
+const APP_CACHE  = 'agrisat-app-v1.41';
 const CDN_CACHE  = 'agrisat-cdn-v1.2';
 
 // App shell — these files are cached immediately on install
@@ -19,6 +19,10 @@ const APP_SHELL = [
   '/SatelliteSoilMonitoring/farmer/assistant.js',
   '/SatelliteSoilMonitoring/farmer/share.js',
   '/SatelliteSoilMonitoring/farmer/chat-config.js',
+  '/SatelliteSoilMonitoring/doom.css',
+  '/SatelliteSoilMonitoring/doom.js',
+  '/SatelliteSoilMonitoring/icons/doom-icon.svg',
+  '/SatelliteSoilMonitoring/icons/doom-mask.svg',
   '/SatelliteSoilMonitoring/manifest.json',
   '/SatelliteSoilMonitoring/icons/icon.svg',
   '/SatelliteSoilMonitoring/icons/icon-192.png',
