@@ -13,13 +13,13 @@
   // ── icons ────────────────────────────────────────────────────
   var ORIG=new WeakMap();
   function swapIcons(on){
-    var imgs=document.querySelectorAll('img[src$="icons/icon.svg"],img[src$="icons/doom-icon.svg"]');
+    var imgs=document.querySelectorAll('img[src$="icons/icon.svg"],img[src$="icons/warden-icon.svg"]');
     imgs.forEach(function(im){
-      if(on){ if(!ORIG.has(im))ORIG.set(im,im.getAttribute('src')); im.setAttribute('src','icons/doom-icon.svg'); }
+      if(on){ if(!ORIG.has(im))ORIG.set(im,im.getAttribute('src')); im.setAttribute('src','icons/warden-icon.svg'); }
       else if(ORIG.has(im)){ im.setAttribute('src',ORIG.get(im)); ORIG.delete(im); }
     });
     var fav=document.querySelector('link[rel="icon"][type="image/svg+xml"]');
-    if(fav){ if(on){ if(!fav.dataset.orig)fav.dataset.orig=fav.getAttribute('href'); fav.setAttribute('href','icons/doom-icon.svg'); }
+    if(fav){ if(on){ if(!fav.dataset.orig)fav.dataset.orig=fav.getAttribute('href'); fav.setAttribute('href','icons/warden-icon.svg'); }
              else if(fav.dataset.orig){ fav.setAttribute('href',fav.dataset.orig); } }
     var tc=document.querySelector('meta[name="theme-color"]');
     if(tc)tc.setAttribute('content',on?'#040706':'#060a09');

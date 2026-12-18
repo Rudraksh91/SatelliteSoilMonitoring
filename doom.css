@@ -169,7 +169,7 @@ html[data-theme="doom"] #welcome-screen::after{ /* scanlines */
 html[data-theme="doom"] .wl-mask{
   display:block;position:absolute;left:50%;top:46%;width:min(92vw,620px);height:min(92vh,740px);
   transform:translate(-50%,-50%);pointer-events:none;opacity:0;
-  background:url(icons/doom-mask.svg) center/contain no-repeat;
+  background:url(icons/warden-mask.svg) center/contain no-repeat;
   filter:drop-shadow(0 0 40px rgba(43,217,106,.35));
   animation:wlMask 2.6s ease .3s forwards;
 }
