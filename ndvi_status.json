@@ -1,49 +1,49 @@
 {
-  "updated": "2026-12-22T13:21:07.203078",
-  "scene_date": "2026-12-17",
-  "scene_age_days": 5,
+  "updated": "2026-12-23T13:12:58.188852",
+  "scene_date": "2026-12-22",
+  "scene_age_days": 1,
   "scenes_in_composite": 16,
-  "jpeg_name": "NDVI_Dediapada_2026-12-22.jpeg",
-  "jpeg_id": "2026-12-22_2026-12-17",
+  "jpeg_name": "NDVI_Dediapada_2026-12-23.jpeg",
+  "jpeg_id": "2026-12-23_2026-12-22",
   "jpeg_url": "https://raw.githubusercontent.com/Rudraksh91/SatelliteSoilMonitoring/main/ndvi_latest.jpeg",
   "zones": [
     {
       "zone": "Zone 1 – Boys Hostel",
-      "ndvi": 0.2686,
+      "ndvi": 0.2659,
       "pixels": 28,
       "status": "MODERATE",
       "action": "Irrigate in 2–3 days",
-      "ndmi": -0.0236,
-      "ndre": 0.1726,
+      "ndmi": -0.0233,
+      "ndre": 0.1754,
       "ndmi_flag": false,
       "ndmi_drop": null
     },
     {
       "zone": "Zone 2 – Main College",
-      "ndvi": 0.3301,
+      "ndvi": 0.3257,
       "pixels": 76,
       "status": "MODERATE",
       "action": "Irrigate in 2–3 days",
-      "ndmi": -0.0297,
-      "ndre": 0.2267,
+      "ndmi": -0.0287,
+      "ndre": 0.2243,
       "ndmi_flag": false,
       "ndmi_drop": null
     },
     {
       "zone": "Zone 3 – Diploma College",
-      "ndvi": 0.5792,
+      "ndvi": 0.5771,
       "pixels": 41,
       "status": "THRIVING",
       "action": "No action needed",
-      "ndmi": 0.1218,
-      "ndre": 0.3977,
+      "ndmi": 0.1192,
+      "ndre": 0.4,
       "ndmi_flag": false,
       "ndmi_drop": null
     }
   ],
   "weather": {
-    "et0_mm_day": 1.75,
+    "et0_mm_day": 1.95,
     "rain_3d_mm": 0,
-    "vpd_kpa": 0.97
+    "vpd_kpa": 0.75
   }
 }
