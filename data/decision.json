@@ -1,7 +1,7 @@
 {
-  "generated_at": "2027-01-01T08:50:14+00:00",
-  "valid_until": "2027-01-03T08:50:14+00:00",
-  "date": "2027-01-01",
+  "generated_at": "2027-01-02T08:15:19+00:00",
+  "valid_until": "2027-01-04T08:15:19+00:00",
+  "date": "2027-01-02",
   "calibrated": false,
   "missing_inputs": [
     "soil.calibrated (theta_fc/theta_wp are SoilGrids+Saxton-Rawls estimates)",
@@ -9,13 +9,13 @@
     "zones.area_m2 + flow_lph (using the 3 mm/h rate estimate)"
   ],
   "farm": {
-    "ndvi": 0.2583,
-    "kc": 0.432,
+    "ndvi": 0.284,
+    "kc": 0.463,
     "ndvi_stale": false,
-    "ndvi_age_days": 5,
+    "ndvi_age_days": 1,
     "stress_flag": false,
     "forecast_rain_mm_48h": 0.0,
-    "balanced_to": "2026-12-31"
+    "balanced_to": "2027-01-01"
   },
   "limits": {
     "min_run_min": 10,
@@ -57,11 +57,11 @@
       "hits_prior": 7
     },
     "hit_rate": 1.0,
-    "ess": 71.5,
+    "ess": 74.1,
     "members": 200,
     "sigma_used": 0.6,
     "radar_trust": 1.0,
-    "correlation_prior": 0.885,
+    "correlation_prior": 0.887,
     "correlation_posterior": 0.92,
     "taw_mm": {
       "prior": [
@@ -69,8 +69,8 @@
         22.5
       ],
       "posterior": [
-        58.8,
-        18.4
+        58.2,
+        18.6
       ]
     },
     "p_depletion": {
@@ -91,12 +91,12 @@
     {
       "id": 1,
       "name": "Zone 1 \u2013 Boys Hostel",
-      "dr_mm": 52.13,
+      "dr_mm": 52.18,
       "raw_mm": 26.4,
       "taw_mm": 52.8,
-      "dr_pct": 98.7,
+      "dr_pct": 98.8,
       "decision": "IRRIGATE",
-      "reason": "depletion 52.1 mm >= RAW 26.4 mm",
+      "reason": "depletion 52.2 mm >= RAW 26.4 mm",
       "run_minutes": 120,
       "uncertainty": {
         "p_irrigate": 1.0,
@@ -104,7 +104,7 @@
         "agrees_with_decision": true,
         "dr_mm_p10": 23.5,
         "dr_mm_p50": 48.6,
-        "dr_mm_p90": 73.5,
+        "dr_mm_p90": 74.0,
         "run_minutes_p10": 120.0,
         "run_minutes_p50": 120.0,
         "run_minutes_p90": 120.0,
@@ -118,12 +118,12 @@
     {
       "id": 2,
       "name": "Zone 2 \u2013 Main College",
-      "dr_mm": 52.13,
+      "dr_mm": 52.18,
       "raw_mm": 26.4,
       "taw_mm": 52.8,
-      "dr_pct": 98.7,
+      "dr_pct": 98.8,
       "decision": "IRRIGATE",
-      "reason": "depletion 52.1 mm >= RAW 26.4 mm",
+      "reason": "depletion 52.2 mm >= RAW 26.4 mm",
       "run_minutes": 120,
       "uncertainty": {
         "p_irrigate": 1.0,
@@ -131,7 +131,7 @@
         "agrees_with_decision": true,
         "dr_mm_p10": 23.5,
         "dr_mm_p50": 48.6,
-        "dr_mm_p90": 73.5,
+        "dr_mm_p90": 74.0,
         "run_minutes_p10": 120.0,
         "run_minutes_p50": 120.0,
         "run_minutes_p90": 120.0,
@@ -145,12 +145,12 @@
     {
       "id": 3,
       "name": "Zone 3 \u2013 Diploma College",
-      "dr_mm": 52.13,
+      "dr_mm": 52.18,
       "raw_mm": 26.4,
       "taw_mm": 52.8,
-      "dr_pct": 98.7,
+      "dr_pct": 98.8,
       "decision": "IRRIGATE",
-      "reason": "depletion 52.1 mm >= RAW 26.4 mm",
+      "reason": "depletion 52.2 mm >= RAW 26.4 mm",
       "run_minutes": 120,
       "uncertainty": {
         "p_irrigate": 1.0,
@@ -158,7 +158,7 @@
         "agrees_with_decision": true,
         "dr_mm_p10": 23.5,
         "dr_mm_p50": 48.6,
-        "dr_mm_p90": 73.5,
+        "dr_mm_p90": 74.0,
         "run_minutes_p10": 120.0,
         "run_minutes_p50": 120.0,
         "run_minutes_p90": 120.0,
